@@ -20,7 +20,7 @@ import { type Choice, More } from "../more.tsx";
 import { stands } from "../moves.ts";
 import icon from "../icon.png?no-inline";
 import { useAwake } from "../awake.ts";
-import { Mark, NoticePlace, type NoticePlaces, SMALL, TO_ACTS, TO_NOTE, TOOL, useNarrow, useRoomy, useUpdates } from "../parts.tsx";
+import { Mark, NoticePlace, type NoticePlaces, SMALL, TO_ACTS, TO_NOTE, TO_TWO, TOOL, useNarrow, useRoomy, useUpdates } from "../parts.tsx";
 import type { PcView } from "../pc.ts";
 import { beginsFor, faceOf, halts, isAway, isHeld, isOn, isShell, lastLooked, linkTo, linkToNew, ownOf, paneOf, tabsOf, waitingAfter, wasShell, workspacesOf } from "../pcs.ts";
 import { type Asked, pullChoices, PullFoot, useOpens } from "../pull.tsx";
@@ -215,11 +215,11 @@ export function PaneScreen(props: ScreenProps) {
           </div>
           {touch && !covered && !headed && <NoticePlace of="" tell={tellPlace} look="wide:not-has-[a,button]:max-w-1/2 wide:not-has-[a,button]:flex-none wide:order-1" />}
           {!narrow && <div className={`min-w-0 flex-1 ${TO_ACTS}`}>{collie ? <span aria-hidden className="flex items-center gap-2 px-1.5 text-sm font-semibold text-strong"><Mark agent={pane.agent} size={16} />{pane.title}</span> : strip}</div>}
-          <span className={`contents ${narrow ? TO_ACTS : ""} wide:*:order-2`}>{pc && pane && !collie && (narrow
+          <span className={`contents ${narrow ? TO_TWO : ""} wide:*:order-2`}>{pc && pane && !collie && (narrow
             ? !isShell(address, pane) && FACES.map(({ face, icon: Icon, label }) => face !== shown && <a key={face} className={TOOL} href={linkTo(pc, pane.id, face)} data-replace {...shows("view_switch_header")} {...views(face)} aria-label={label} title={label}><Icon size={18} /></a>)
             : <>{switchOf(pane)}{turnOf(pane, `${TOOL} @min-[38rem]:hidden`, 16)}{files && <a {...files.uses} className={TOOL} href={files.href} aria-label={files.label} title={files.label}><FolderOpen size={16} /></a>}</>)}
-          {roomy && <AlertButton {...alerts} />}
-          {more}</span>
+          {roomy && <AlertButton {...alerts} />}</span>
+          <span className={`contents ${narrow ? TO_ACTS : ""} wide:*:order-2`}>{more}</span>
         </div>
       </header>
       {menu && pc && pane && workspace && <menu.PaneMenu key={`menu ${home}`} {...{ pc, workspace, layout, offered }} shown={pane} />}

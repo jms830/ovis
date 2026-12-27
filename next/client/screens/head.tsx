@@ -4,7 +4,7 @@ import type { Pane, Tab, Workspace } from "../../protocol/v1.ts";
 import { nameOf } from "../box/first.ts";
 import { go } from "../go.ts";
 import { type Choice, More } from "../more.tsx";
-import { Mark, NoticePlace, SMALL, StatusSign, TO_ACTS, TO_NOTE } from "../parts.tsx";
+import { Mark, NoticePlace, SMALL, StatusSign, TO_ACTS, TO_NOTE, TO_TWO } from "../parts.tsx";
 import type { PcView } from "../pc.ts";
 import { linkTo } from "../pcs.ts";
 import { t } from "../words.ts";
@@ -33,7 +33,7 @@ export function Head({ pc, workspace, tab, pane, on, status, turn, layout, asks,
         <a href={linkTo(pc, pane.id)} data-replace className={`flex h-full min-w-0 flex-1 items-center gap-2 ${TO_NOTE}`} onDoubleClick={layout.may ? () => layout.name(key) : undefined}>
           <b className="truncate font-semibold tracking-tight">{pane.title}</b>{place && <small className="min-w-0 shrink-[99] truncate text-xs text-dim" title={pane.folder}>{place}</small>}</a>
         {status && <span className="mx-1 grid flex-none place-items-center empty:hidden"><StatusSign status={status} failed={pane.failed} background={pane.background} /></span>}
-        <span className={`contents ${TO_ACTS}`}>{turn}</span>
+        <span className={`contents ${TO_TWO}`}>{turn}</span>
         {layout.may && <span className={`flex flex-none ${TO_ACTS}`}>
           {/* the menu of a right click, with what its face offers and what else has no button here; until that has come, what has no room in the head */}
           {all ? <button type="button" data-asks className={SMALL} aria-label={t.paneActions(pane.title)} title={t.paneActions(pane.title)} aria-haspopup="menu"><Ellipsis size={14} /></button> : <More label={t.paneActions(pane.title)} look={SMALL} trigger={<Ellipsis size={14} />} choices={[

@@ -206,6 +206,14 @@ function Over({ box, at, quote, again, trouble, children }: { box: TerminalBox; 
 const Said = ({ children }: { children: ReactNode }) =>
   <div className="pointer-events-auto flex flex-wrap items-center gap-x-1 gap-y-1 rounded-lg border border-hair-strong bg-raised py-1.5 pr-1.5 pl-3 text-sm shadow-card in-data-notice:min-w-0 in-data-notice:flex-1 in-data-notice:flex-nowrap in-data-notice:border-0 in-data-notice:bg-transparent in-data-notice:p-0 in-data-notice:pl-1 in-data-notice:text-strong in-data-notice:shadow-none" role="status">{children}</div>;
 
+/** What has just come where other buttons were takes no press yet, which was meant for those. */
+function Fresh({ children }: { children: ReactNode }) {
+  const [fresh, settle] = useState(true);
+  useEffect(() => { const timer = setTimeout(() => settle(false), FRESH_MS); return () => clearTimeout(timer); }, []);
+  return <span className={`contents ${fresh ? "*:pointer-events-none" : ""}`}>{children}</span>;
+}
+const FRESH_MS = 500;
+
 /** A short cut is over before anybody could read of it. */
 const SAY_MS = 1_500, DIM_MS = 4_000;
 
@@ -229,7 +237,7 @@ function Notices({ at, notes, children, ...given }: Parameters<typeof said>[0] &
 function said({ box, line: { state, since, held, secret, unsure, caught, confirming }, shown: { ready, broken, question }, again, trouble: { why, at } }: { box: TerminalBox; line: Line; shown: Shown; again: () => void; trouble: ReturnType<typeof troubleAt> }, short = false): ReactNode {
   const words = (text: string): ReactNode => <code className="min-w-0 flex-1 basis-40 truncate rounded-sm bg-code-word px-1.5 py-0.5 text-xs">{text}</code>;
   const button = (label: string, act: () => void, strong = false): ReactNode => <button type="button" className={`${SMALL} ${strong ? STRONG : "text-dim"}`} onMouseDown={(event) => event.preventDefault()} onClick={act}>{label}</button>;
-  const brief = (text: string, typed: string | null, acts?: ReactNode): ReactNode => <Said><span className="min-w-0 flex-1 text-xs/4"><span className={typed === null ? "line-clamp-2" : "block truncate"}>{text}</span>{typed !== null && <code className="block truncate text-dim">{typed}</code>}</span>{acts}</Said>;
+  const brief = (text: string, typed: string | null, acts?: ReactNode): ReactNode => <Said><span className="min-w-0 flex-1 text-xs/4"><span className={typed === null ? "line-clamp-2" : "block truncate"}>{text}</span>{typed !== null && <code className="block truncate text-dim">{typed}</code>}</span>{acts && <Fresh key={`${state} ${unsure === null} ${held === null}`}>{acts}</Fresh>}</Said>;
   if (broken) return short ? brief(t.notDrawn, null, button(t.openAgain, again, true)) : <Said><span className="min-w-0 flex-1">{t.notDrawn}</span>{button(t.openAgain, again, true)}</Said>;
   if (state === "opening" || state === "lost" || (state === "live" && !ready)) {
     const gone = Date.now() - since, typed = held ?? unsure;

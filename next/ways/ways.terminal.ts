@@ -554,7 +554,8 @@ export const TERMINAL_WAYS: Ways = {
       for (const button of buttons) {
         const at = (await button.boundingBox())!;
         ok(at.height >= 44 && at.width >= 44);
-        ok(await button.evaluate((button, [x, y]) => button.contains(button.ownerDocument.elementFromPoint(x!, y!)), [at.x + at.width / 2, at.y + at.height / 2]));
+        // one that has just come takes no press for a moment
+        await until(() => button.evaluate((button, [x, y]) => button.contains(button.ownerDocument.elementFromPoint(x!, y!)), [at.x + at.width / 2, at.y + at.height / 2]));
       }
       deepEqual(await canvas(page).boundingBox(), room);
     };
@@ -605,6 +606,67 @@ export const TERMINAL_WAYS: Ways = {
     }
     deepEqual(terminal.grid, grid);
   } } satisfies Ways[string]])),
+
+  ...Object.fromEntries([390, 320].map((width) => [`beside a note with one button a phone of ${width} px still leads to the chat`, { size: { width, height: 700 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const terminal = pc.terminal("pay"), here = page.getByRole("button", { name: "Open here" }), chat = page.locator("main > header").getByRole("link", { name: "Chat" });
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    terminal.end("taken");
+    await see(here);
+    await see(page.locator("[data-notice]").getByText("Another app has this terminal open."));
+    const [button, link] = [(await here.boundingBox())!, (await chat.boundingBox())!];
+    ok(button.x + button.width <= link.x && link.x + link.width <= width && button.height >= 44);
+    await tap(chat);
+    await see(page.locator(".composer"));
+    await gone(here);
+  } } satisfies Ways[string]])),
+
+  "on a phone the chat of a PC that is away is a tap from its terminal, beside the button that looks for it": { size: { width: 320, height: 700 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    // as in the apps, whose way to a PC goes by a relay
+    await page.addInitScript(`{
+      let changed = () => {}, own = { address: "", id: null, name: "", again: () => { globalThis.tries = (globalThis.tries ?? 0) + 1; } };
+      globalThis.because = (cause) => { own = { ...own, cause }; changed(); };
+      globalThis.ovisWay = (near) => ({ ...near, served: false, pcs: { list: () => [own], follow: (call) => { changed = call; } } });
+    }`);
+    pc.terminal("pay").print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    pc.off = true;
+    pc.cut();
+    const again = page.locator("[data-notice]").getByRole("button", { name: "Check again" }), chat = page.locator("main > header").getByRole("link", { name: "Chat" });
+    await page.evaluate("because('places')");
+    await see(again);
+    const [button, link] = [(await again.boundingBox())!, (await chat.boundingBox())!];
+    ok(button.x + button.width <= link.x && link.x + link.width <= 320);
+    await tap(chat);
+    await see(page.getByRole("log", { name: "Chat" }));
+  } },
+
+  "what is held is not dropped by a press that was meant for the button before it": { async walk({ page, pc, open }) {
+    await page.clock.install();
+    pc.gone("question:q1");
+    const terminal = pc.terminal("pay"), drop = page.getByRole("button", { name: "Drop" });
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await until(async () => { await page.clock.runFor(100); return (await face(page).textContent())!.includes("$"); });
+    await tap(canvas(page));
+    pc.off = true;
+    pc.cut();
+    await page.keyboard.type("ls");
+    await page.keyboard.press("Enter");
+    pc.off = false;
+    await until(async () => { await page.clock.runFor(50); return await drop.count() > 0; });
+    const { x, y, width, height } = (await drop.boundingBox())!, press = (): Promise<void> => page.touchscreen.tap(x + width / 2, y + height / 2);
+    await press();
+    await see(drop);
+    await page.clock.runFor(600);
+    await press();
+    await until(async () => { await page.clock.runFor(50); return await drop.count() === 0; });
+    equal(terminal.typed, "");
+  } },
 
   "a terminal waits for the PC to confirm input even with a live list": { size: { width: 1200, height: 800 }, async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");

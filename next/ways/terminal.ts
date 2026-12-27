@@ -82,7 +82,7 @@ export class ScriptedTerminal {
   }
 
   /** Its program is over. */
-  end(): void { for (const wire of this.#wires.keys()) wire.send(JSON.stringify({ type: "end", why: "exited" } satisfies TerminalWord)); }
+  end(why: "exited" | "taken" = "exited"): void { for (const wire of this.#wires.keys()) wire.send(JSON.stringify({ type: "end", why } satisfies TerminalWord)); }
 
   /** It knows nobody any more who was here, as after its Ovis has begun anew. */
   forget(): void { this.#viewers.clear(); }
