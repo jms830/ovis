@@ -10,7 +10,7 @@
 import { LANGUAGE_SETTINGS, resolveLanguage } from "../../../../next/bridge/lib/i18n/language.ts";
 import { inNativeApp } from "../../../../next/bridge/lib/nativeApp.ts";
 import { SHOWN } from "../../../../next/bridge/lib/nextKept.ts";
-import { goTo, inBuild, NEW_PAGE, newHere, nextAddress, nextHome } from "../../../../next/bridge/lib/nextShell.ts";
+import { goTo, inBuild, NEW_PAGE, newHere, newWork, nextAddress, nextHome } from "../../../../next/bridge/lib/nextShell.ts";
 import { SETTINGS_STORAGE_KEY } from "../../../../next/bridge/lib/settingsKey.ts";
 
 /** As the new screens name them (next/protocol/first.ts). */
@@ -63,9 +63,10 @@ export function newAddress({ pathname, search, hash }: Pick<URL, "pathname" | "s
   const pc = machine === "local" ? "" : `/pc/${encodeURIComponent(machine)}`, ws = want.get("ws");
   const settings = want.get("settings"), create = want.get("new");
   if (create) {
-    // Only the earlier form can take fields from a link or resume a draft saved there in this tab.
-    if (create !== "workspace" || settings || pane || ws || file || ["cwd", "name", "agent"].some((field) => want.has(field)) || kept(tab, `ovis:new-session-draft:\n${named}\nworkspace`)) return null;
-    return `${HOME}${pc}/new`;
+    // Only the earlier form can resume a draft saved there in this tab.
+    if (settings || file || kept(tab, `ovis:new-session-draft:\n${named}\nworkspace`)) return null;
+    const work = newWork(want);
+    return work && `${HOME}${pc}${work}`;
   }
   const page = settings === "environments" ? "devices" : settings === "integrations" ? "agents" : settings;
   if (page) {

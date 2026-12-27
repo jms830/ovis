@@ -82,6 +82,13 @@ export function turnTo(form: string, git: string): void {
   }
   write(form, { git, folder: undefined });
 }
+/** What a link says takes the place of what stands in the form, which comes back for whoever chooses its folder or its address again. */
+export function fillIn(form: string, now: Written): void {
+  const was = written.get(form);
+  if (was && JSON.stringify(was) !== JSON.stringify(now)) attempts.set(uuid(), { form, of: subject(was), state: "refused", wrote: was, told: true });
+  written.delete(form);
+  write(form, now);
+}
 export interface Taken { id: string; own: Attempt; /** Those for the same work that nobody had answered for by then: who began this was told of them. */ warned: readonly string[] }
 /** Takes what stands in a form out of it for what `agent` begins now. */
 export function take(form: string, agent: string | null): Taken {

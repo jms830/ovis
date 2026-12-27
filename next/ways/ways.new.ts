@@ -160,6 +160,49 @@ export const NEW_WAYS: Ways = {
     equal(await chat.count(), 0);
   } },
 
+  "a link fills the form of new work, says so, and begins nothing": { both: true, ...PC, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const popup = page.getByRole("dialog", { name: /^New workspace/ }), name = field(page, "Optional workspace label"), folder = field(page, "Directory"), told = popup.getByRole("status"), begun = (): number => pc.layouts.length;
+    await open("/next/new");
+    await name.fill("shelf");
+    await page.keyboard.press("Escape");
+    await gone(popup);
+    const before = begun();
+    await open("/?new=workspace&cwd=%2Fhome%2Fme%2Fshop&name=Fix+backup&agent=codex&first=Look+at+the+backup");
+    await see(told.filter({ hasText: "Filled in by a link." }));
+    deepEqual([await folder.inputValue(), await name.inputValue(), await agent(page).innerText(), await field(page, "First message (optional)").inputValue()], ["/home/me/shop", "Fix backup", "Codex", "Look at the backup"]);
+    equal(new URL(page.url()).search, "");
+    // an Enter that was meant for the page before begins nothing
+    await name.press("Enter");
+    await see(popup);
+    equal(begun(), before);
+    // it is the person's from then on, also after the page was loaded again
+    await name.fill("Fix the nightly backup");
+    await page.reload();
+    await see(popup);
+    equal(await name.inputValue(), "Fix the nightly backup");
+    equal(begun(), before);
+    // a folder that is not there, an agent that is not, and a folder of another host
+    await open("/?new=workspace&cwd=%2Fgone&agent=nope");
+    await see(told.filter({ hasText: "The link's folder cannot be opened on this PC." }).filter({ hasText: "The link asks for nope, which is not on this PC." }));
+    await open(`/?new=workspace&cwd=${encodeURIComponent("//host/share")}`);
+    await see(told.filter({ hasText: "was left out" }));
+    ok(!(await folder.inputValue()).includes("host"));
+    // one for a PC that is not set up opens no form for another one
+    await open("/?machine=removed&new=workspace&agent=codex");
+    await see(popup.getByText("This link's PC is not set up here."));
+    equal(await popup.getByRole("button", { name: "Start", exact: true }).count(), 0);
+    // a tab in the workspace it names, by its number and its name
+    const { id, name: called } = [...pc.entities.values()].find((one) => one.kind === "workspace") as Workspace;
+    await open(`/?ws=${encodeURIComponent(id)}&new=tab&name=Logs&agent=shell`);
+    await see(page.getByRole("dialog", { name: `New tab \u00b7 ${called}` }));
+    equal(await field(page, "Tab name (optional)").inputValue(), "Logs");
+    equal(begun(), before);
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await until(() => begun() === before + 1);
+    deepEqual(pc.layouts.at(-1), { do: "new_tab", workspace: id, ...pc.layouts.at(-1)!.do === "new_tab" && "folder" in pc.layouts.at(-1)! ? { folder: (pc.layouts.at(-1) as { folder: string }).folder } : {}, name: "Logs" });
+  } },
+
   "new work opened by its address lies over the list, and leads out to it": { ...PC, async walk({ page, pc, open }) {
     pc.gone("question:q1");
     const popup = page.getByRole("dialog", { name: /^New workspace/ });
