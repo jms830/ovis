@@ -982,11 +982,13 @@ export const TERMINAL_WAYS: Ways = {
     await until(() => terminal.opened > opened);
     Object.assign(terminal, { misses: false, quiet: false });
     terminal.cut();
-    await see(page.getByText("This may or may not have been typed"));
+    const note = page.locator("[data-notice]");
+    await see(note.getByText("Check the terminal", { exact: true }));
+    await see(note.getByText("ls", { exact: true }));
     await page.keyboard.type("!");
     await until(() => terminal.typed === "ls!");
     await tap(page.getByRole("button", { name: "Dismiss" }));
-    await gone(page.getByText("This may or may not have been typed"));
+    await gone(note.getByText("Check the terminal"));
   } },
 
   "a device that may only watch types nothing, and says so": { async walk({ page, pc, open }) {
