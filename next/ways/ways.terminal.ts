@@ -1,5 +1,4 @@
 import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { panesIn } from "../protocol/shape.ts";
@@ -285,7 +284,7 @@ export const TERMINAL_WAYS: Ways = {
     await until(() => terminal.typed === "\x1b[200~one\rtwo\x1b[201~\x1bOA\x1b[27;5;13~");
   } },
 
-  "the notice of a terminal that is still opening stays under the open list on a phone": { async walk({ page, pc, open }) {
+  "the notice of a terminal that is still opening gives way to the open list on a phone, and is there again behind it": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay"), hold = pc.hold(/\/sheet-/);
     terminal.misses = true;
     try {
@@ -294,10 +293,10 @@ export const TERMINAL_WAYS: Ways = {
       await see(notice);
       await tap(page.locator("main > header").getByRole("link", { name: /^Back/ }));
       await see(page.getByRole("dialog", { name: "Workspaces" }));
-      ok(await notice.evaluate((words) => {
-        const { left, top, width, height } = words.getBoundingClientRect();
-        return Boolean(document.elementFromPoint(left + width / 2, top + height / 2)?.closest("[role=dialog]"));
-      }));
+      // it stood in the head of the pane, which is that of the list by now
+      equal(await notice.count(), 0);
+      await page.goBack();
+      await see(notice);
     } finally { hold(); }
   } },
 
@@ -536,47 +535,76 @@ export const TERMINAL_WAYS: Ways = {
     equal(await page.evaluate(() => (window as unknown as { went?: string }).went), address);
   } },
 
-  "a phone puts the input wait below an upper cursor and above a lower prompt": { async walk({ page, pc, open }) {
-    const terminal = pc.terminal("pay");
+  ...Object.fromEntries(([["a phone", 390, 844], ["a narrow phone", 320, 568], ["a phone on its side", 844, 390], ["a tablet", 1024, 768]] as const).map(([device, width, height]) => [`on ${device} what a terminal has to say of its line stands in the head of its pane, and covers nothing`, { size: { width, height }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const terminal = pc.terminal("pay"), now = page.getByRole("button", { name: "Type it now" }), drop = page.getByRole("button", { name: "Drop" }), place = page.locator("[data-notice]:not(:empty)");
+    const head = page.locator("header").filter({ has: page.locator("[data-notice]") }).first(), rest = head.getByRole("button").last();
     terminal.print("\x1b[?25l$ ");
     await open(TERMINAL);
     await shows(page, "$");
     await tap(canvas(page));
-    terminal.quiet = true;
-    await page.keyboard.type("once");
-    const note = page.getByText("Waiting for the PC to confirm input…", { exact: true });
-    await see(note);
-    const outside = async (): Promise<boolean> => {
-      const area = await canvas(page).boundingBox(), bounds = await note.boundingBox();
-      if (!area || !bounds) return false;
-      return bounds.y + bounds.height <= area.y || bounds.y >= area.y + area.height;
+    /** All of it is within the head and can be pressed there, and the terminal is as large as it was. */
+    const fits = async (...buttons: Locator[]): Promise<void> => {
+      const { x, y, width: wide, height: high } = (await head.boundingBox())!;
+      for (const part of [place, ...buttons]) {
+        const at = (await part.boundingBox())!;
+        // a finger's button is 44 px high, and the head of a wide window 41
+        ok(at.x >= x && at.x + at.width <= x + wide && at.y >= y - 2 && at.y + at.height <= y + high + 2, `${JSON.stringify(at)} in ${JSON.stringify({ x, y, wide, high })}`);
+      }
+      for (const button of buttons) {
+        const at = (await button.boundingBox())!;
+        ok(at.height >= 44 && at.width >= 44);
+        ok(await button.evaluate((button, [x, y]) => button.contains(button.ownerDocument.elementFromPoint(x!, y!)), [at.x + at.width / 2, at.y + at.height / 2]));
+      }
+      deepEqual(await canvas(page).boundingBox(), room);
     };
-    await until(outside);
-    const evidence = process.env["UI_EVIDENCE_DIR"];
-    if (evidence) { mkdirSync(evidence, { recursive: true }); await page.screenshot({ path: `${evidence}/8438-phone-keyboard-down.png` }); }
-    await keyboard(page, true);
-    await until(outside);
-    if (evidence) await page.screenshot({ path: `${evidence}/8438-phone-keyboard-up.png` });
-    terminal.print("\x1b[999;1HAllow this command?");
-    await shows(page, "Allow this command?");
-    await until(outside);
-    equal(terminal.typed, "once");
-  } },
-
-  "a phone waiting for the PC to confirm input leaves the first prompt visible": { async walk({ page, pc, open }) {
-    const terminal = pc.terminal("pay");
-    terminal.print("$ ");
-    await open(TERMINAL);
-    await shows(page, "$");
-    await tap(canvas(page));
+    const calm = async (): Promise<void> => {
+      await until(async () => await place.count() === 0);
+      ok(await rest.evaluate((button) => { const { left, top, width, height } = button.getBoundingClientRect(); return button.contains(button.ownerDocument.elementFromPoint(left + width / 2, top + height / 2)); }));
+    };
+    await calm();
+    let room = await canvas(page).boundingBox();
+    // the PC has not said yet that it has the keys
     terminal.quiet = true;
     await page.keyboard.type("once");
-    const note = page.getByText("Waiting for the PC to confirm input…", { exact: true });
-    await see(note);
-    const bounds = await note.boundingBox(), [, y] = await wordAt(page, "$");
-    ok(bounds && bounds.y > y);
-    equal(terminal.typed, "once");
-  } },
+    await see(place.getByText("Waiting for the PC to confirm input…", { exact: true }));
+    await fits();
+    const { opened, grid } = terminal;
+    // what was typed without a line waits for a word of the person
+    pc.off = true;
+    pc.cut();
+    await page.keyboard.type("ls -la");
+    await page.keyboard.press("Enter");
+    terminal.quiet = false;
+    pc.off = false;
+    await until(() => terminal.opened > opened);
+    await see(now);
+    await fits(now, drop);
+    await see(place.getByText("Input held", { exact: true }));
+    if (device !== "a tablet") {
+      room = null;
+      await keyboard(page, true);
+      await until(async () => (await canvas(page).boundingBox())!.height < height - 300);
+      room = await canvas(page).boundingBox();
+      await fits(now, drop);
+      await keyboard(page, false);
+      await until(async () => (await canvas(page).boundingBox())!.height > room!.height);
+    }
+    ok(!terminal.typed.includes("\r"));
+    await tap(now);
+    await until(() => terminal.typed.includes("\r"));
+    await calm();
+    // and nothing of the kind stands over the chat, nor in its head
+    terminal.quiet = true;
+    await page.keyboard.type("x");
+    await see(place);
+    if (width < 700) {
+      await page.getByRole("link", { name: "Chat" }).first().click();
+      await see(page.locator(".composer"));
+      equal(await place.count(), 0);
+    }
+    deepEqual(terminal.grid, grid);
+  } } satisfies Ways[string]])),
 
   "a terminal waits for the PC to confirm input even with a live list": { size: { width: 1200, height: 800 }, async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
