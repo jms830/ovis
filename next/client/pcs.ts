@@ -8,7 +8,7 @@ import { standing } from "./placing.ts";
 import { oldName, oldPane, recall, remember } from "./remember.ts";
 import { fits, runOf } from "./run.ts";
 import { onHidden, saved, settings, touch } from "./settings.ts";
-import { together } from "./together.ts";
+import { inBreaths } from "./together.ts";
 import { HOME, isElsewhere, isReached, type Reached, reached, SERVED } from "./way.ts";
 import { t } from "./words.ts";
 import { lastOf, viewed } from "./workspaces.ts";
@@ -23,6 +23,7 @@ export class Pcs {
   /** In the order somebody gave them on this device. */
   #views: readonly PcView[] | null = null;
   #changed = new Set<() => void>();
+  #each = new Set<() => void>();
   #keeping: ReturnType<typeof setTimeout> | undefined;
   /** How old what was written last is: a tab that has heard nothing since has nothing to write, and another one may. */
   #written: Map<string, number>;
@@ -43,8 +44,8 @@ export class Pcs {
     this.#changed.add(changed);
     return () => { this.#changed.delete(changed); };
   };
-  /** For who draws them, and needs only how it stands by now. The others hear of each change, as of a turn that ended just before the next one began. */
-  readonly drawn = (changed: () => void): (() => void) => this.subscribe(together(changed));
+  /** For who has to hear of each change, as of a turn that ended just before the next one began, and sees it as `changed` is called. */
+  readonly each = (changed: () => void): void => { this.#each.add(changed); };
   wake(anew = false): void { for (const connection of this.#connections.values()) connection.wake(anew); }
 
   /** Writes down what the PCs show, at once: a page put away may never come back. */
@@ -77,10 +78,15 @@ export class Pcs {
   };
 
   #tell = (): void => {
+    const before = this.#views;
     this.#views = null;
     this.#keeping ??= setTimeout(this.keepNow, KEEP_EVERY_MS);
+    for (const changed of this.#each) changed();
+    // until the rest is told all go on with what they were told last: one that knew more would undo what the others do
+    if (!this.#mayTell()) { this.#views = before; return; }
     for (const changed of this.#changed) changed();
   };
+  #mayTell = inBreaths(3, this.#tell);
 
   /**
    * One that this device reaches by itself may stand behind another too: an address there opens it as well. The list shows

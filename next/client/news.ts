@@ -54,7 +54,7 @@ export class News {
     void sounds?.then((loaded) => { if (!loaded) this.sounds = null; });
     // turned on later, also in another window: the next press on this page lets it sound, which has to find it here
     subscribeSettings(() => { void this.#sound(); });
-    pcs.subscribe(this.#follow);
+    pcs.each(this.#follow);
     outbox.subscribe(this.#follow);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;

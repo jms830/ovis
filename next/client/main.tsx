@@ -92,7 +92,7 @@ let stands!: () => void;
 const standing = new Promise<void>((resolve) => { stands = resolve; });
 
 function App({ all, useNews, outbox, drafts, read, workspaceLink }: { all: Pcs; useNews: Later<News>; workspaceLink: boolean } & Pick<ScreenProps, "outbox" | "drafts" | "read">) {
-  const views = useSyncExternalStore(all.drawn, all.views);
+  const views = useSyncExternalStore(all.subscribe, all.views);
   // `set`: the address of what lies over the screen at `path`, the settings or new work
   const [path, set] = useSyncExternalStore(onNavigate, () => [...new Set([drawn(), screenAt(location.href)])].map((at) => at.slice(HOME.length)).join(" ")).split(" ") as [string, string?];
   // the names of the buttons have their keys beside them
