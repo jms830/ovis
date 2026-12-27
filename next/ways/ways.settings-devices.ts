@@ -145,6 +145,26 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     await other.close();
   } },
 
+  "a window whose door is still on its way as another one lets the browser in waits for a press too": { ...DESKTOP, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    await open("/next/pane/count");
+    await see(page.locator(".pane"));
+    let come = (): void => {};
+    const held = new Promise<void>((done) => { come = done; });
+    await page.context().route(/\/next\/assets\/door-[^/]*\.js/, async (route) => { await held; await route.continue(); });
+    pc.dev.signedOut = true;
+    pc.cut();
+    await gone(page.locator(".pane"));
+    shows(pc, "123456");
+    ok(await page.evaluate(() => fetch("/api/devices/pair", { method: "POST", headers: { "content-type": "application/json", "x-herdr-machine": "1" }, body: JSON.stringify({ code: "123456" }) }).then((answer) => answer.ok)));
+    const enters = page.getByRole("button", { name: "Open Ovis" });
+    await see(enters);
+    equal(await page.locator(".pane").count(), 0);
+    come();
+    await enters.click();
+    await see(page.locator(".pane"));
+  } },
+
   "a token put behind the address of a page that stands is taken off it, and lets the browser in": { ...PHONE, async walk({ page, pc, open }) {
     pc.dev.signedOut = true;
     await open("/next/pane/count");

@@ -4,6 +4,7 @@ import { type ComponentType, type ReactNode, StrictMode, useEffect, useLayoutEff
 import { createRoot } from "react-dom/client";
 import { alertsNow, alertTrouble, stayOn, TURNED } from "./alerts.ts";
 import { Beside } from "./beside.tsx";
+import { BTN_PRIMARY } from "./buttons.ts";
 import { askAhead } from "./chat/ahead.ts";
 import { Drafts } from "./drafts.ts";
 import { cameAlone, drawn, go, isLeaving, led, onNavigate, removed } from "./go.ts";
@@ -327,8 +328,6 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
   const asked = useRef(false), [tried, setTried] = useState(0);
   const open = connection === "live" && !stale, shut = connection === "signed_out" || out, part = useDoor(shut);
   if (shut !== out) setOut(shut);
-  // the door did not come, and is not needed any more
-  if (out && open && !part) setOut(false);
   // what is kept here of the PC is not shown either at the next start, though the PC may be off then. Said once: something before the PC may let another window in, which takes it back each time
   useEffect(() => {
     if (connection === "signed_out" && !refused.current) { refused.current = true; remember(OUT, "1"); }
@@ -347,6 +346,8 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
       asked.current = true;
       useDoor.get().then(({ enter }) => enter(key)).then((isIn) => {
         if (!isIn) { asked.current = false; setTried((times) => times + 1); }
+        // another window had the line let in before
+        else if (ownOf(all.views()).connection === "live") setOut(false);
         all.wake(true);
       }).catch((error: unknown) => { asked.current = false; console.warn(error); });
     };
@@ -355,7 +356,10 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
     window.addEventListener("hashchange", brought);
     return () => { ended(); removeEventListener(OUT, shuts); window.removeEventListener("storage", told); window.removeEventListener("hashchange", brought); };
   }, [all]);
-  return !shut ? children : part ? <part.Door key={tried} open={open} asked={asked} wake={() => all.wake(true)} enters={() => setOut(false)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
+  return !shut ? children : part ? <part.Door key={tried} open={open} asked={asked} wake={() => all.wake(true)} enters={() => setOut(false)} /> 
+    // the door is on its way still, or does not come: nobody is led in by that either
+    : open ? <p className="p-8"><button type="button" className={BTN_PRIMARY} onClick={() => setOut(false)}>{t.openOvis}</button></p>
+    : <p className="p-8 text-dim">{t.connection.connecting}</p>;
 }
 
 /** What is only done where these screens and today's meet. It is here before it is needed: a PC that went back to an Ovis of before has it no more. */
