@@ -56,16 +56,15 @@ export class Work {
   take(item: Told): void {
     if (item.type === "user" && !item.during) { this.#prompt = item.at; this.#promptText = item.text; this.#replyFailed = false; }
     if (item.type === "activity") {
-      if (item.source === "checkpoint" && this.#promptText !== "/compact") return;
+      if (item.source === "checkpoint") { if (this.#promptText !== "/compact") return; this.#promptText = ""; }
       // A reply can precede an automatic retry by minutes. Once the program reports its own
       // lifecycle, only that report can end the run, with the outcome of the last attempt.
       if (item.source === "lifecycle" || item.source === "waiting") this.#lifecycle = true;
       if (item.source === "reply") {
         this.#replyFailed = item.failed === true;
-        if (!item.working && this.#promptText === "/compact") item = { ...item, working: true };
         if (this.#lifecycle && !item.working) return;
       }
-      if (item.wake) this.#replyFailed = false;
+      if (item.wake) { this.#replyFailed = false; this.#promptText = ""; }
       const previous = this.activity;
       // A lifecycle snapshot supplies a fresh count. Individual tool and model steps do not.
       const count = item.count ?? previous?.count;
