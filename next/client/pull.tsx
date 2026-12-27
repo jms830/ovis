@@ -53,9 +53,9 @@ export const PullMark = memo(function PullMark({ pulls, of, small = false }: { p
   // the tint lies on a ground of its own, or on some rows of a light theme the number could hardly be read
   const ground = `items-center gap-1 rounded-sm bg-box bg-[linear-gradient(var(--soft),var(--soft))] tabular-nums ${TINTS[state]}`, inside = <><Icon size={small ? 11 : 12} aria-hidden className="flex-none" /><span>{text}</span><span className="sr-only">{says}</span></>;
   if (!small) return <small {...shows("pr_badge")} className={`flex h-5 flex-none px-1.5 font-mono text-xs font-semibold ${ground}`}>{inside}</small>;
-  // under a mouse as wide as the sign and every letter; where the row leaves it any less, the ground ends behind the sign
+  // under a mouse as wide as the sign and every letter; where the row leaves it any less, by more than what a browser rounds, the ground ends behind the sign
   const width = `calc(23px + ${text.length}ch)`;
-  return <Carded {...{ pulls, of }} side="right" told={says} mark={(given) => <small {...shows("pr_badge")} {...given} onClick={press(others.length > 0 ? undefined : first.url)} className="relative flex w-(--whole) min-w-4.75 flex-[0_9999_auto] justify-end font-mono touch:w-auto touch:flex-none touch:before:absolute touch:before:-inset-x-1 touch:before:-inset-y-3 text-[.846em]/4 font-semibold" style={{ "--whole": width } as CSSProperties}><span className={`flex h-4.5 max-w-[max(19px,(100%-var(--whole)+1px)*999)] overflow-hidden px-1 whitespace-nowrap touch:max-w-none ${ground}`}>{inside}</span></small>} />;
+  return <Carded {...{ pulls, of }} side="right" told={says} mark={(given) => <small {...shows("pr_badge")} {...given} onClick={press(others.length > 0 ? undefined : first.url)} className="relative flex w-(--whole) min-w-4.75 flex-[0_9999_auto] justify-end font-mono touch:w-auto touch:flex-none touch:before:absolute touch:before:-inset-x-1 touch:before:-inset-y-3 text-[.846em]/4 font-semibold" style={{ "--whole": width } as CSSProperties}><span className={`flex h-4.5 max-w-[max(19px,(100%-var(--whole)+.04px)*99999)] overflow-hidden px-1 whitespace-nowrap touch:max-w-none ${ground}`}>{inside}</span></small>} />;
 });
 
 const AT_FOOT = "relative flex-none rounded-sm hover:opacity-85 touch:before:absolute touch:before:-inset-x-2 touch:before:-top-3 touch:before:bottom-0";

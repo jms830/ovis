@@ -98,6 +98,39 @@ export async function rest(page: Page, on: Locator, ms: number, by = 0): Promise
 const FOLDER = "/home/me/.herdr/worktrees/shop/feat-refund-page";
 const SHOP = { kind: "workspace" as const, id: "checkout", name: "checkout-api", panes: ["pay", "export", "retry"], tabs: ["pay-tab", "export-tab", "retry-tab"], folder: "/home/me/shop", repo: { id: "/home/me/shop/.git", linked: false, told: true as const }, worktrees: "starts" as const };
 /** A repository with a worktree that is open and others that are not. */
+/** Three workspaces with a pull request of four digits, one of five, and twelve of them. */
+function marked(pc: ScriptedPc): void {
+  type Pull = NonNullable<Workspace["pulls"]>[number];
+  const pull = (number: number): Pull => ({ number, url: `https://github.com/me/shop/pull/${number}`, title: `Change ${number}`, state: "open" });
+  const has: Record<string, Pull[]> = { checkout: [pull(8458)], stock: [pull(12345)], refund: Array.from({ length: 12 }, (_, i) => pull(100 + i)) };
+  for (const [id, pulls] of Object.entries(has)) pc.put({ ...pc.entities.get(`workspace:${id}`) as Workspace, pulls });
+}
+/** Their marks at each of these `widths` of the list, with names of 8 to 30 letters: those that are `cut`, by a second line or by the end of their ground, how many are the sign `alone` and how many `whole`, and the narrowest name. */
+const marksIn = (page: Page, widths: number[]): Promise<{ cut: string[]; alone: number; whole: number; least: number }> => page.evaluate(async (widths) => {
+  await document.fonts.ready;
+  const list = document.querySelector<HTMLElement>(".list")!, cut: string[] = [], range = document.createRange(), at = (one: Element | Range): DOMRect => one.getBoundingClientRect();
+  const marks = [...list.querySelectorAll("a small")].filter((one) => /^[#+](?:8458|12345|12)/.test(one.textContent!)).map((mark) => ({ mark, ground: mark.firstElementChild!, letters: mark.querySelector("span > span")!, title: mark.closest("a")!.querySelector(".title")! }));
+  let alone = 0, whole = 0, least = Infinity;
+  if (marks.length !== 3) throw new Error(`${marks.length} marks`);
+  // no task runs between, so that nothing is drawn anew by the page itself
+  for (const width of widths) {
+    list.style.width = `${width}px`;
+    for (let long = 8; long <= 30; long += 1) {
+      for (const { title } of marks) title.textContent = "채팅 T3 비교 (omo) and what else is in it".slice(0, long);
+      for (const { mark, ground, letters, title } of marks) {
+        range.selectNodeContents(letters);
+        const text = at(range), box = at(ground), row = at(mark.closest("a")!);
+        least = Math.min(least, at(title).width);
+        if (box.width < 19.5 && text.left >= box.right - .1) alone += 1;
+        else if (text.height <= box.height + 1 && range.getClientRects().length === 1 && text.left > box.left && text.right <= box.right - 2 && box.right <= row.right) whole += 1;
+        else cut.push(`${letters.textContent} at ${width} behind ${long} letters: ${text.width.toFixed(2)} x ${text.height} in ${box.width.toFixed(2)}`);
+      }
+    }
+  }
+  list.style.width = "";
+  return { cut: cut.slice(0, 12), alone, whole, least };
+}, widths);
+
 export function withTrees(pc: ScriptedPc): void {
   pc.put(SHOP, { kind: "workspace", id: "refund", name: "환불 화면", panes: ["refund"], tabs: ["refund-tab"], folder: `${FOLDER}/web`, checkout: FOLDER, repo: { id: "/home/me/shop/.git", linked: true, told: true }, worktrees: "deletes" });
   pc.trees = [{ path: "/home/me/shop", branch: "main", open: "checkout" }, { path: FOLDER, branch: "feat/refund-page", open: "refund" }, { path: "/home/me/old", branch: null, detached: true }, { path: "/home/me/lost", branch: "lost", gone: true }];
@@ -1947,25 +1980,23 @@ export const MENU_WAYS: Ways = {
   } },
 
   "on a phone the number of a pull request is whole in every row, and the name before it gets shorter": { async walk({ page, pc, open }) {
-    type Pull = NonNullable<Workspace["pulls"]>[number];
-    const pull = (number: number): Pull => ({ number, url: `https://github.com/me/shop/pull/${number}`, title: `Change ${number}`, state: "open" }), name = "a-name-that-is-longer-than-any-phone-is-wide";
-    const has: Record<string, Pull[]> = { checkout: [pull(8458)], stock: [pull(12345)], refund: Array.from({ length: 12 }, (_, i) => pull(100 + i)) };
-    for (const [id, pulls] of Object.entries(has)) pc.put({ ...pc.entities.get(`workspace:${id}`) as Workspace, name: `${id}-${name}`, pulls });
+    marked(pc);
     await openList(page, open);
-    for (const width of [320, 360, 390, 430]) {
-      await page.setViewportSize({ width, height: 844 });
-      for (const [id, text] of [["checkout", "#8458"], ["stock", "#12345"], ["refund", "+12"]] as const) {
-        const line = row(page, "workspace", `|${id}`), number = line.getByText(text, { exact: true });
-        await number.scrollIntoViewIfNeeded();
-        // every letter of it lies on its ground, and that in the row; and one still reads whose it is
-        deepEqual(await number.evaluate((letters) => {
-          const mark = letters.closest("small")!, ground = letters.parentElement!, row = letters.closest("a")!, title = row.querySelector(".title")!, at = (one: Element): DOMRect => one.getBoundingClientRect(), inside = (one: Element, other: Element): boolean => at(one).left >= at(other).left - .5 && at(one).right <= at(other).right + .5;
-          const range = document.createRange();
-          range.selectNodeContents(letters);
-          return [range.getBoundingClientRect().width <= at(letters).width + .5, inside(letters, ground), inside(ground, mark), inside(mark, row), ground.scrollWidth <= ground.clientWidth, at(title).right <= at(mark).left, at(title).width > 60];
-        }), Array(7).fill(true), `${text} at ${width}`);
-      }
-    }
+    await page.setViewportSize({ width: 430, height: 844 });
+    const { cut, alone, least } = await marksIn(page, Array.from({ length: 111 * 3 }, (_, i) => 320 + i / 3));
+    deepEqual([cut, alone], [[], 0]);
+    // and one still reads whose it is
+    ok(least > 40, `${least} px of a name`);
+  } },
+
+  "under a mouse the number of a pull request is whole or not there, however wide the list is and however long the name": { ...PC, async walk({ page, pc, open }) {
+    marked(pc);
+    await open("/pane/pay");
+    await see(row(page, "workspace", "|checkout").getByText("#8458", { exact: true }));
+    // by parts of a pixel too: letters are as wide as such on many screens, and there the row was too small by less than one
+    const { cut, alone, whole } = await marksIn(page, Array.from({ length: 181 * 3 }, (_, i) => 240 + i / 3));
+    deepEqual(cut, []);
+    ok(alone > 100 && whole > 100, `${alone} without and ${whole} with it`);
   } },
 
   "a finger on the mark of a pull request opens it: how it stands, what failed first with the end of its log, and its worktree": { async walk({ page, pc, open }) {
