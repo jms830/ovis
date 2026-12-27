@@ -45,6 +45,27 @@ it("knows a conversation that nobody has begun, also under what is left of anoth
   } finally { rmSync(home, { recursive: true, force: true }); delete process.env["CLAUDE_CONFIG_DIR"]; }
 });
 
+it("lets go of the conversation before as soon as the screen says that a new one has begun, whatever is proven then", async () => {
+  // Codex still has only the record of the one before open. Of Pi nothing is proven for a while, or two things are
+  const starts = { codex: " >_ OpenAI Codex (v0.180.0)\n\n› Ask Codex to do anything\n\n  gpt-6 · /shop", pi: `✓ New session started\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n/shop\n0.0%/200k (auto)` };
+  for (const [id, then] of [["codex", "/tmp/old.jsonl"], ["pi", undefined], ["pi", null]] as const) {
+    const agent = agentOf(id)!, original = agent.records!, words = ["Look at the login page", "It has two forms now"];
+    Object.assign(agent, { records: { of: async () => ["/tmp/old.jsonl"], mark: async () => "1", read: async () => ({ entries: words.map((text, at) => ({ type: "text" as const, id: String(at), at: null, text })), shown: words, before: null, after: "2" }) } });
+    try {
+      let terminal = words.join("\n"), held: string | null | undefined = "/tmp/old.jsonl";
+      const chats = new Chats({
+        kind: "herdr", state: async () => ({ agent: id, status: "idle", mark: "1", since: 1 }), history: async () => terminal,
+        running: async () => ({ folder: "/shop", processes: [], session: null, held: () => held }),
+      } as unknown as Runtime);
+      const old = await chats.read("p");
+      expect([id, old.entries.length, await chats.hasLeft("p", old.conversation)]).toEqual([id, 2, false]);
+      [terminal, held] = [starts[id], then];
+      const now = await chats.read("p");
+      expect([id, then, now.conversation, now.entries.length, await chats.hasLeft("p", now.conversation), await chats.hasLeft("p", old.conversation)]).toEqual([id, then, null, 0, false, true]);
+    } finally { Object.assign(agent, { records: original }); }
+  }
+});
+
 it("uses the lowest interactive Codex rollout when an older one remains open", async () => {
   const codex = agentOf("codex")!, original = codex.records!, a = "/tmp/codex-old.jsonl", b = "/tmp/codex-new.jsonl";
   const records = {
