@@ -118,7 +118,7 @@ export class Rests {
       const known = pane.agent ? all.get(pane.id) : undefined;
       // one that asks waits, whatever goes on beside that
       if (!known || pane.status === "blocked") return pane;
-      if (goesOn(known) || (pane.status === "working" && known.over)) return { ...pane, status: "working", background: true };
+      if (!known.activity && (goesOn(known) || (pane.status === "working" && known.over))) return { ...pane, status: "working", background: true };
       // that it has finished is told only once somebody looked, unless that takes too long
       if (pane.status === "done" && !known.looked && !known.old && agentOf(pane.agent!.id)?.background && Date.now() - known.from < WAKES_MS) return { ...pane, status: "working" };
       const told = { ...known.more, ...pane, ...known.activity?.shown };
