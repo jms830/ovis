@@ -1,24 +1,29 @@
 import { inTime, kept, keptUnder, onKept, STORE_MS, write } from "./kept.ts";
+import { joined, type Pictures, samePictures, standing, withNames } from "./labels.ts";
 import { later } from "./later.ts";
 import type { PcView } from "./pc.ts";
+import { uuid } from "./outbox.ts";
 import { paneOf } from "./pcs.ts";
 import { isTaken, leased, LEASE_MS, oldName, oldPane, recall, remember } from "./remember.ts";
 import { fits, keptRun, runOf, RUNTIME } from "./run.ts";
 import { soon } from "./soon.ts";
 
 /** What somebody has written and not sent, for one pane; `to` is the question it was begun as an answer to. */
-export interface Draft { text: string; files: readonly File[]; to?: string | undefined }
+export interface Draft { text: string; /** Those that have no label in it (labels.ts). */ files: readonly File[]; pictures?: Pictures | undefined; to?: string | undefined }
 const NOTHING: readonly File[] = [], NONE: Draft = { text: "", files: NOTHING };
 /** Whether nothing was written, chosen or taken out between the two. */
-export const isSame = (one: Partial<Draft>, other: Partial<Draft>): boolean => one.text === other.text && one.to === other.to && one.files!.length === other.files!.length && one.files!.every((file, i) => file === other.files![i]);
+export const isSame = (one: Partial<Draft>, other: Partial<Draft>): boolean => one.text === other.text && one.to === other.to && one.files!.length === other.files!.length && one.files!.every((file, i) => file === other.files![i]) && samePictures(one.pictures, other.pictures);
 
 const MESSAGE = "ovis:composer-draft:", LINE = "|line", GONE = "ovis:next-gone-pc";
 /** Where the old client has the words of a pane: what is begun in one of the two goes on in the other. `|line` behind a pane is what waits for its terminal. */
 const placeOf = (pane: string): string => pane.endsWith(LINE) ? `ovis:terminal-line:${oldPane(pane.slice(0, -LINE.length))}` : MESSAGE + oldPane(pane);
+/** Words with labels, by that place, which has the names of the pictures instead: no other client has the pictures. They count while it still has `named`, and the pictures here are those of the same `set`. */
+const LABELS = "ovis:next-labels:";
+interface Labelled { named: string; text: string; set: string | undefined }
 const addressOf = (pane: string): string => pane.slice(0, pane.indexOf("|"));
 
 /** What that place does not have: files, an answer, words it may not or cannot take. `secret`: the words stand on no disk. */
-interface Own { files: readonly File[]; to?: string | undefined; text?: string; secret?: true }
+interface Own { files: readonly File[]; pictures?: Pictures | undefined; /** Another one with each other picture. */ set?: string | undefined; to?: string | undefined; text?: string; secret?: true }
 /** It is kept by the pane and what its PC ran then, so that what is written for a later pane of the same name is not put in its place. */
 const RAN = "|run ", idOf = (pane: string, run: string | undefined): string => run === undefined ? pane : pane + RAN + run;
 
@@ -36,6 +41,13 @@ function put(place: string, words: string | null): boolean {
   remember(place, null);
   if (message) remember(only, null);
   return words === null;
+}
+
+/** What the store had, `was`, with what came into the box before it said so. */
+function withLate(was: Own, own: Own | undefined): Pick<Own, "files" | "pictures" | "text"> {
+  const stands = standing(was.text ?? "", new Map([...was.pictures ?? []].filter(([n]) => !own?.pictures?.has(n)))), { text, files, pictures } = joined({ files: was.files, pictures: stands, text: was.text ?? "" }, { files: own?.files ?? NOTHING, text: own?.text ?? "" }, "\n\n");
+  // the words of its other pictures stood elsewhere, and may have been written over since
+  return { text, files: [...Array.from(was.pictures ?? []).flatMap(([n, file]) => stands.has(n) ? [] : [file]), ...files], pictures: new Map([...pictures, ...own?.pictures ?? []]) };
 }
 
 /** Where an earlier release may have kept a key or a password, and writes one at any time while a tab is still open on it. */
@@ -85,7 +97,7 @@ export class Drafts {
     window.addEventListener("storage", ({ key, newValue }) => {
       if (key === null || key === GONE) { const now = recall(GONE) ?? ""; if (now !== this.#gone) { this.#gone = now; this.#tell(); } }
       const looked = key === null || MAY_HOLD.test(key) ? forgetOld(key ?? undefined) : null;
-      if (key === null || /^ovis:(?:composer|terminal-line|pane-lifetime|pending|queue)/.test(key)) this.#again();
+      if (key === null || /^ovis:(?:composer|next-labels|terminal-line|pane-lifetime|pending|queue)/.test(key)) this.#again();
       // words left their panes there; a copy did not
       if (!key?.startsWith("ovis:unsent:") || !newValue) return;
       const { machine_id, copy } = JSON.parse(newValue) as { machine_id: string; copy?: true }, address = [...this.#runs.keys()].find((one) => oldName(one) === machine_id);
@@ -102,7 +114,7 @@ export class Drafts {
       for (const [id, was] of all) {
         const own = drafts.#own.get(id), writes = own !== undefined || !!drafts.#shown.get(id.split(RAN)[0]!)?.text;
         // what was put into the box meanwhile comes after it, and is no answer as that was. And what went from there took this off the disk
-        if (drafts.#turn.has(id) || (writes && was.to !== undefined)) drafts.#keep(id, { ...was, ...own, to: writes ? own?.to : was.to, files: [...was.files, ...own?.files ?? NOTHING], text: [was.text, own?.text].filter(Boolean).join("\n\n") }); else drafts.#own.set(id, was);
+        if (drafts.#turn.has(id) || (writes && was.to !== undefined)) drafts.#keep(id, { ...was, ...own, to: writes ? own?.to : was.to, ...withLate(was, own) }); else drafts.#own.set(id, was);
       }
       // of another run, or from before that was known: they come to their place as at a start
       const others = new Set([...all.keys()].filter((id) => id !== drafts.#id(id.split(RAN)[0]!)).map(addressOf)), pcs = [...others].flatMap((address) => drafts.#runs.get(address)?.pc ?? []);
@@ -198,26 +210,29 @@ export class Drafts {
   /** What the box holds now. `keeps`: it may stand on this device's disk. */
   write(pane: string, draft: Draft, keeps = true): void {
     // an answer is no message, and the old client has a place of its own for one: what stands in this one waits until that is over
-    const { text, files } = draft, to = text || files.length > 0 ? draft.to : undefined, over = this.of(pane).to !== undefined, place = over || to !== undefined ? null : this.#place(pane);
-    const shared = keeps && text !== "", stands = place !== null && put(place, shared ? text : null) && shared, id = this.#id(pane);
-    this.#keep(id, { files, to, ...text && !stands && { text }, ...!keeps && { secret: true } });
-    const now = over && to === undefined ? this.#read(pane) : text || files.length > 0 ? draft : NONE;
+    const { text, files } = draft, pictures = standing(text, draft.pictures), to = text || files.length > 0 ? draft.to : undefined, over = this.of(pane).to !== undefined, place = over || to !== undefined ? null : this.#place(pane);
+    const shared = keeps && text !== "", named = withNames(text, pictures), stands = place !== null && put(place, shared ? named : null) && shared, id = this.#id(pane), was = this.#own.get(id), set = pictures.size === 0 ? undefined : was?.set !== undefined && samePictures(was.pictures, pictures) ? was.set : uuid();
+    if (place !== null) remember(LABELS + place, stands && pictures.size > 0 ? JSON.stringify({ named, text, set } satisfies Labelled) : null);
+    this.#keep(id, { files, ...set !== undefined && { pictures, set }, to, ...text && !stands && { text }, ...!keeps && { secret: true } });
+    const now = over && to === undefined ? this.#read(pane) : text || files.length > 0 ? { ...draft, pictures } : NONE;
     if (now.text !== text) this.#given += 1;
     this.#shown.set(pane, now);
     this.#tell();
   }
 
   /** Puts words into the box from elsewhere, after what stands there. `keeps` is asked about all of them. */
-  add(pane: string, { text, files }: Draft, keeps: (all: string) => boolean = () => true): void {
-    const now = this.of(pane), all = [now.text, text].filter(Boolean).join("\n");
+  add(pane: string, draft: Draft, keeps: (all: string) => boolean = () => true): void {
+    const now = this.of(pane), all = joined(now, draft);
     // with files alone the words stay what they were begun as
-    this.put(pane, { text: all, files: [...now.files, ...files], ...!text && { to: now.to } }, keeps(all));
+    this.put(pane, { ...all, ...!draft.text && { to: now.to } }, keeps(all.text));
   }
   /** The same for words that come later, as from a terminal that closes: where another run has the pane by then, they go where all of the earlier one went. */
   late(pane: string): (draft: Draft, keeps?: (all: string) => boolean) => void {
-    const id = this.#id(pane);
-    return (draft, keeps) => { if (id === this.#id(pane)) this.add(pane, draft, keeps); else this.#settle(addressOf(pane), new Map([[id, draft]]), () => undefined); };
+    const id = this.#id(pane), stays = this.stays(pane);
+    return (draft, keeps) => { if (stays()) this.add(pane, draft, keeps); else this.#settle(addressOf(pane), new Map([[id, draft]]), () => undefined); };
   }
+  /** Tells later whether the same run has the pane still. */
+  stays(pane: string): () => boolean { const id = this.#id(pane); return () => id === this.#id(pane); }
   /** Puts `draft` into the box from elsewhere, in place of what stands there. */
   put(pane: string, draft: Draft, keeps = true): void { this.#given += 1; this.write(pane, draft, keeps); }
 
@@ -228,18 +243,22 @@ export class Drafts {
   }
   #id(pane: string): string { return idOf(pane, this.#runs.get(addressOf(pane))?.run); }
   #read(pane: string, was = NONE): Draft {
-    const { files = NOTHING, to, text = "" } = this.#own.get(this.#id(pane)) ?? {}, place = this.#place(pane);
+    const { files = NOTHING, pictures, set, to, text = "" } = this.#own.get(this.#id(pane)) ?? {}, place = this.#place(pane);
     // whatever wrote it, and whenever: nobody sees a line before it was looked at. Until then the box keeps what it has
     if (place !== null && pane.endsWith(LINE) && recall(place)) {
       const looked = forgetOld(place);
       if (!old) { void looked.then((done) => { if (done) this.#again(); }); return was; }
     }
-    const there = place === null || to !== undefined ? "" : recall(place) ?? "";
+    let there = place === null || to !== undefined ? "" : recall(place) ?? "";
+    const labels = there ? recall(LABELS + place) : null, full = labels === null ? null : JSON.parse(labels) as Labelled;
+    if (full?.named === there && full.set === set) there = full.text;
     const until = leased(placeOf(pane));
     // a moment later, so that it is over by then
     if (until !== null && until > this.#until) { this.#until = until; setTimeout(() => { this.#again(); }, until + LEASE_MS - Date.now() + 50); }
     const all = [text, there].filter(Boolean).join(pane.endsWith(LINE) ? " " : "\n\n");
-    return all || files.length > 0 ? { text: all, files, ...to !== undefined && { to } } : NONE;
+    // somebody else wrote there since: a picture without its label goes as any other file
+    const stands = standing(all, pictures), loose = [...pictures ?? []].flatMap(([n, file]) => stands.has(n) ? [] : [file]);
+    return all || files.length + loose.length > 0 ? { text: all, files: loose.length > 0 ? [...loose, ...files] : files, pictures: stands, ...to !== undefined && { to } } : NONE;
   }
   #again(): void {
     let fresh = false;
@@ -257,11 +276,11 @@ export class Drafts {
     this.#next(id);
     // the words stand elsewhere: with each letter all files would be written once more
     if (isSame(was, own) && was.secret === own.secret) return;
-    if (own.text || own.files.length > 0) this.#own.set(id, own); else this.#own.delete(id);
+    if (own.text || own.files.length > 0 || own.pictures?.size) this.#own.set(id, own); else this.#own.delete(id);
     this.#save(id);
   }
   #save(id: string): void {
-    const own = this.#own.get(id), written = write(`draft:${id}`, !own?.secret ? own : own.files.length > 0 ? { files: own.files, to: own.to } : undefined);
+    const own = this.#own.get(id), written = write(`draft:${id}`, !own?.secret ? own : own.files.length > 0 || own.pictures?.size ? { files: own.files, pictures: own.pictures, set: own.set, to: own.to } : undefined);
     this.#saved = written;
     // nobody waits for others while this one is late
     void inTime(written);

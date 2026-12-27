@@ -22,6 +22,9 @@ const reader = new Marked(cjkFriendly(), { breaks: true, extensions: formulas, t
   emStrong: (rest, all) => rest.startsWith("_") && isLined(all.slice(0, all.length - rest.length), rest) ? undefined : false,
   // and with Windows the sign before them, `src\__tests__\a.ts`
   escape: (rest) => /^\\__\w{1,40}?__\\/.test(rest) ? undefined : false,
+  // the label of a picture says neither where a link leads nor is it one, whatever stands behind it
+  def: (from) => /^ {0,3}\[Image #\d+\]:/.test(from) ? undefined : false,
+  link: (from) => /^\[Image #\d+\]\(/.test(from) ? undefined : false,
   // only two strike out: with one, Korean and Japanese write from where to where ("3~6개를 300~800줄")
   del: (from) => from.startsWith("~~") ? false : undefined,
   table(src) {
@@ -104,7 +107,15 @@ const apart = (tokens: readonly Token[], show: Show): ReactNode => tokens.map((t
 const each = (tokens: readonly Token[] | undefined, show: Show): ReactNode => tokens?.some(isHtml) ? <Tagged tokens={tokens} show={show} /> : tokens && apart(tokens, show);
 function Tagged({ tokens, show }: { tokens: readonly Token[]; show: Show }) { const shown = useContext(Html)(tokens, show, { linked, pictured }); return shown === undefined ? apart(tokens, show) : shown; }
 const blocks = (tokens: readonly Token[]): ReactNode => each(tokens, block);
-const inline = (tokens: readonly Token[] | undefined, text = "", before?: Token): ReactNode => tokens ? each(tokens, words) : pathsIn(plain(text), goesOn(before)).map((part, i) => typeof part === "string" ? part : <OfThePc key={i} path={part.path} />);
+const inline = (tokens: readonly Token[] | undefined, text = "", before?: Token): ReactNode => tokens ? each(tokens, words) : plain(text).split(/(\[Image #\d+\])/).map((part, at) => at % 2 > 0 ? <Label key={at} written={part} /> : <Fragment key={at}>{pathsIn(part, at > 0 || goesOn(before)).map((part, i) => typeof part === "string" ? part : <OfThePc key={i} path={part.path} />)}</Fragment>);
+
+/** Shows the picture that has this number in a message; null for a number that none has. */
+export const Labels = createContext<(n: number) => (() => void) | null>(() => null);
+/** The label of a picture, where it stood as the message was written. */
+function Label({ written }: { written: string }) {
+  const n = Number(/\d+/.exec(written)![0]), open = useContext(Labels)(n);
+  return open ? <button type="button" className="label" onClick={open}>{t.image(n)}</button> : written;
+}
 
 function block(token: Token): ReactNode {
   switch (token.type) {

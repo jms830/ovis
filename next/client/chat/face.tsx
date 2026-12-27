@@ -5,6 +5,7 @@ import { COLLIE, type Pane } from "../../protocol/v1-first.ts";
 import type { Draft } from "../drafts.ts";
 import { isCovered } from "../back.ts";
 import { go, led } from "../go.ts";
+import { asDraft, joined, outgoing } from "../labels.ts";
 import { Held } from "../held.tsx";
 import { useModel } from "../model.tsx";
 import { brought, useViewEnds } from "../view.ts";
@@ -80,9 +81,9 @@ export function Chat({ pc, pane, outbox, drafts, front, behind, covered, offer }
     again: pc.watch ? null : ({ request, what, draft, state }) => {
       outbox.forget(request);
       // an answer goes with what it answers: by now the agent may think of something else
-      void send(what.kind === "message" ? { ...what, files: state === "expired" ? what.files.map(({ name, file }) => ({ name, file })) : what.files, begun: undefined, ...reader.view() && reader.end(), over: draft ?? what.over } : { kind: "message", text: `${[what.question.prose && what.question.about, what.question.text].filter(Boolean).join("\n").replace(/^/gm, "> ")}\n\n${answerOf(what)}`, files: [], ...reader.end() });
+      void send(what.kind === "message" ? { ...what, files: state === "expired" ? what.files.map((file) => ({ ...file, path: undefined })) : what.files, begun: undefined, ...reader.view() && reader.end(), over: draft ?? what.over } : { kind: "message", text: `${[what.question.prose && what.question.about, what.question.text].filter(Boolean).join("\n").replace(/^/gm, "> ")}\n\n${answerOf(what)}`, files: [], ...reader.end() });
     },
-    edit: ({ request, what }) => { outbox.forget(request); if (what.kind === "message") drafts.add(draftKey, { text: what.text, files: what.files.map(({ file }) => file) }); },
+    edit: ({ request, what }) => { outbox.forget(request); if (what.kind === "message") drafts.add(draftKey, asDraft(what)); },
   }), [terminal, outbox, send, drafts, reader, address, pane.id, draftKey, pc.watch]);
   // of a press and what comes of it nothing may be told twice
   const busy = question !== undefined || (now.status === "working" && !now.background) || sent.some((one) => one.what.kind === "message" && (isOpen(one) || (one.state === "delivered" && one.entry === undefined && !one.opened && !isUnwritten(one))));
@@ -105,10 +106,10 @@ export function Chat({ pc, pane, outbox, drafts, front, behind, covered, offer }
       const { what, why } = outbox.items().find((item) => item.request === request) ?? {};
       outbox.forget(request);
       if (why) setLacks(t.why[why]);
-      return what?.kind === "message" ? { text: what.text, files: what.files.map(({ file }) => file) } : { text, files: [] };
+      return what?.kind === "message" ? asDraft(what) : { text, files: [] };
     });
     all.push(drafts.of(draftKey));
-    drafts.put(draftKey, { text: all.map(({ text }) => text).filter(Boolean).join("\n"), files: all.flatMap(({ files }) => files) });
+    drafts.put(draftKey, all.reduce((before, next) => joined(before, next)));
   };
   // the program that Collie is is not there: what was said goes back into the box, to be sent again once it is, all of it together as it was said
   const [lacks, setLacks] = useState<string | null>(null), lost = sent.some((one) => one.what.kind === "message" && isOpen(one)) ? [] : sent.flatMap(({ request, what, state, why }) => what.kind === "message" && state === "refused" && (why === "not_installed" || why === "signed_out" || why === "linked") ? [{ request, text: what.text }] : []);
@@ -135,7 +136,7 @@ export function Chat({ pc, pane, outbox, drafts, front, behind, covered, offer }
       {/* a dialog that only the terminal can answer leaves nothing to write */}
       {!pc.watch && pane.agent && (!question || question.write || question.options.length > 0) && <Composer address={address} pane={now} front={front} seen={seen} live={connected} earlier={place && (() => import("../new.tsx").then(({ earlierOf }) => earlierOf(pc, place, pane)).catch(() => null))} unsaid={unsaid} drafts={drafts} draftKey={draftKey} model={model} asked={question && { question, answered, answer }} conversation={() => reader.end().conversation}
         lacks={lacks} lost={lost} returned={returned}
-        send={(text, files) => { setLacks(null); return send({ kind: "message", text, files: files.map((file) => ({ name: file.name, file })), ...reader.end() }); }} />}
+        send={(text, files, pictures) => { setLacks(null); return send({ kind: "message", text, files: outgoing({ files, pictures }), ...reader.end() }); }} />}
     </Reaches>
   );
 }
