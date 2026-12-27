@@ -28,7 +28,7 @@ import { List, useListMenu, useNotice, useUsage } from "./screens/list.tsx";
 import { NewScreen } from "./screens/new.tsx";
 import { PaneScreen, useBoxes, useChat, usePaneMenu, useTerminal } from "./screens/pane.tsx";
 import { SettingsScreen } from "./screens/settings.tsx";
-import { LAST, recall, remember } from "./remember.ts";
+import { LAST, OUT, recall, remember } from "./remember.ts";
 import { Restarted } from "./restarted.tsx";
 import { followPc, followTheme, settings, subscribeSettings } from "./settings.ts";
 import { soon } from "./soon.ts";
@@ -320,9 +320,11 @@ const useDoor = later(() => import("./door.tsx"));
 /** Before all else stands the door of the PC that has served the page, while it does not let this device in: until it does, also where the line breaks meanwhile. */
 function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
   // that alone: a chat tells of itself many times a second
-  const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), [out, setOut] = useState(false);
+  const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), [out, setOut] = useState(() => recall(OUT) !== null);
   const shut = connection === "signed_out" || (out && connection !== "live"), part = useDoor(shut);
   if (shut !== out) setOut(shut);
+  // what is kept here of the PC is not shown either at the next start, though the PC may be off then
+  useEffect(() => { if (connection === "signed_out") remember(OUT, "1"); else if (connection === "live") remember(OUT, null); }, [connection]);
   return !shut ? children : part ? <part.Door wake={() => all.wake(true)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
 }
 

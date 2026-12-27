@@ -39,7 +39,13 @@ async function use(key: Key): Promise<string | null> {
 let before: string | null = null;
 /** With what the address brought, before anything is asked of the PC. A device that is in by a pairing of its own spends no other code. */
 export async function enter(key: Key): Promise<void> {
-  if ("code" in key && (key.code.length < 6 || (await access())?.via === "device")) return;
+  if ("code" in key) {
+    if (key.code.length < 6) return;
+    const now = await access();
+    // where the PC does not say who this is, the code may be meant for another device
+    if (now === null) before = t.connection.lost;
+    if (now === null || now.via === "device") return;
+  }
   const why = await use(key);
   before = why !== null && !isIn(await access()) ? why : null;
 }

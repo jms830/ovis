@@ -48,6 +48,15 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     pc.cut();
     await see(door(page));
     equal(await page.locator(".pane, .list").count(), 0);
+    // nor is anything of before shown where the PC is off at the next start
+    const asks = /\/(?:v1|api)\//;
+    await page.route(asks, (route) => route.abort());
+    await page.reload();
+    await see(door(page));
+    equal(await page.locator(".pane, .list").count(), 0);
+    await page.unroute(asks);
+    await page.reload();
+    await see(door(page));
     await type(page, "12 3");
     await see(page.getByText("Enter all 6 digits of the pairing code."));
     await type(page, "111 111");

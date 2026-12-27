@@ -1,7 +1,7 @@
 import { FIRST, SCREENS, TODAY } from "../protocol/first.ts";
 import type { Entity } from "../protocol/v1.ts";
 import { inItsPlace, overSocket } from "./over-socket.ts";
-import { remember } from "./remember.ts";
+import { OUT, remember } from "./remember.ts";
 
 /**
  * A PC this device reaches by itself. `id` is what today's Ovis keeps of it on this device under; null for the one the page belongs to. `name` is what somebody called it on this device or for their account; empty: as it calls itself.
@@ -102,7 +102,7 @@ export const devicesAt = (): string => SERVED ? `${HOME}/settings/devices` : set
 export const visitAt = (): string => FIRST_HERE ? way.settings?.(backHere()) ?? `/?${new URLSearchParams({ [TODAY]: backHere() })}` : today();
 const backHere = (): string => (screenAt(location.href).slice(HOME.length) || "/") + location.search;
 /** Whoever sits here ended what let this device in: nothing of before stays, and the page begins at the door of its PC (door.tsx). */
-export const letOut = (): void => { if (SERVED) location.reload(); else location.replace(visitAt()); };
+export const letOut = (): void => { if (SERVED) { remember(OUT, "1"); location.reload(); } else location.replace(visitAt()); };
 export const { drawsIn } = way;
 /** Somebody wants today's screens on this device from now on, and this one of them first. */
 export const leaveFor = (href: string): void => { remember(SCREENS, "today"); location.assign(href); };
