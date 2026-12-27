@@ -56,7 +56,7 @@ const SILENT_MS = 4_000;
 export const engine = fetchEngine().catch(() => {});
 
 /** The face of a pane that is its terminal. */
-export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer }: FaceProps) {
+export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, ends }: FaceProps) {
   const room = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null);
   // the old client keeps what was sent by the PC's id
   const { address } = pc, { id } = pane, keeps = pcOf(pc)?.runtime === "herdr-core", machine = oldName(address), draftKey = `${address}|${id}|line`;
@@ -82,7 +82,12 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer }: Fa
   watch.current = pc.watch;
   const [box, setBox] = useState<TerminalBox | null>(null), [finding, find] = useState(0), [round, anew] = useState(0);
   // herdr 1 finds it for all who look, and does nothing for who may only look
-  const [{ broken }, { types }] = useBox(box), finds = keeps || types;
+  const [{ broken, ready, above }, { types, state }] = useBox(box), finds = keeps || types, atNewest = ready && !above && state === "live";
+  useEffect(() => {
+    if (!ends || !atNewest) return;
+    ends(() => true);
+    return () => ends(null);
+  }, [ends, atNewest]);
   useKey("find", box && offer && finds ? () => find((asked) => asked + 1) : undefined);
   useKey("up", box && front ? () => box.turnPage(-1) : undefined);
   useKey("down", box && front ? () => box.turnPage(1) : undefined);
