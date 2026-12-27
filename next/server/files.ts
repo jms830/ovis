@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { type FileHandle, lstat, mkdir, open, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, normalize, parse, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, parse, posix, relative, resolve, sep } from "node:path";
 import type { Folder } from "../protocol/v1.ts";
 import type { Until } from "./index.ts";
 import type { Named } from "./named.ts";
@@ -14,8 +14,8 @@ export class Refused extends Error {
 
 /** As much text as can be edited, and as is given at once: of a longer one whoever asks may have a part. */
 export const MOST_EDITED = 1024 * 1024;
-const MOST_TEXT = 8 * 1024 * 1024;
-const MOST_ENTRIES = 2_000;
+export const MOST_TEXT = 8 * 1024 * 1024;
+export const MOST_ENTRIES = 2_000;
 const PART = 256 * 1024;
 /** Opened by its own address a file would be a page of this origin, which could do all that the person can: it gets none, and no script. */
 const ONLY_READ = { "cache-control": "no-store", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin", "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'" };
@@ -23,7 +23,7 @@ const ONLY_READ = { "cache-control": "no-store", "x-content-type-options": "nosn
 const MOST_WAYS = 10, MOST_MEANT = 10;
 
 /** Where programs keep their keys and records, in the person's own folder. */
-const KEYS = [".ssh", ".aws", ".gnupg", ".claude", ".codex"];
+export const KEYS = [".ssh", ".aws", ".gnupg", ".claude", ".codex"];
 const SECRET = /^(?:\.env(?:\..*)?|.*\.key|devices\.json)$/i;
 /** The account's folder, and the one this process was told of where that is another. */
 const homes = (): string[] => [homedir(), process.env["HOME"]].filter((home) => home !== undefined && isAbsolute(home)) as string[];
@@ -31,14 +31,47 @@ const WINDOWS = process.platform === "win32";
 
 /** A device whose access ended while it was answered. */
 export const revoked = (): Refused => new Refused(403, "revoked", "This device has no access any more");
-const secret = (): Refused => new Refused(403, "secret", "Ovis does not open keys, passwords and its own records");
+export const secret = (): Refused => new Refused(403, "secret", "Ovis does not open keys, passwords and its own records");
 const inside = (folder: string, path: string): boolean => {
   const way = relative(folder, path);
   return way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way);
 };
 const parts = (path: string): string[] => path.toLowerCase().split(/[\\/]/);
 /** Names that hold secrets wherever they lie. A remote's address in `.git/config` often has a token. */
-const isSecret = (path: string): boolean => parts(path).some((name) => SECRET.test(name)) || (parts(path).includes(".git") && parts(path).at(-1) === "config");
+export const isSecret = (path: string): boolean => parts(path).some((name) => SECRET.test(name)) || (parts(path).includes(".git") && parts(path).at(-1) === "config");
+
+/** How a file is asked for: whole or the part that `range` wants, and nothing while it is still what `known` names. `anyLetters`: who asks reads a text that is not UTF-8 too. */
+export interface Asked { range?: string | null; known?: string | null; download?: boolean; anyLetters?: boolean; until?: Until | undefined }
+/** A file that was found: its first bytes, up to MOST_EDITED, a `stamp` that is another one once it was written, whether it may be edited, and the rest of it for whoever wants that. */
+interface Found { path: string; size: number; stamp: string; start: Buffer<ArrayBuffer>; puts: boolean; rest: (from: number, to: number) => ReadableStream<Uint8Array> }
+
+/** The answer to who asked for the file. */
+export function given({ path, size, stamp, start, puts, rest }: Found, { range = null, known = null, download = false, anyLetters = false }: Asked): Response {
+  const letters = lettersOf(start, start.length < size), text = letters !== null && (anyLetters || isText(start, start.length < size));
+  const type = typeOf(path, text), wanted = range === null ? null : rangeOf(range, size);
+  if (type === "text/plain" && size > MOST_TEXT && !wanted && !download) throw new Refused(413, "too_large", "This text is too long to show at once");
+  const headers = new Headers({
+    "content-type": type === "text/plain" ? `text/plain; charset=${letters}` : type,
+    "content-disposition": `${download || type === "application/octet-stream" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(basename(path)).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)}`,
+    etag: text && start.length === size ? tagOf(start) : `"${stamp}-${size}"`, allow: puts ? "GET, PUT" : "GET", "accept-ranges": "bytes", ...ONLY_READ,
+  });
+  // a browser's own PDF viewer does not start under this, and runs no script of the PDF on this origin
+  if (type === "application/pdf") headers.delete("content-security-policy");
+  if (known !== null && strong(known) === headers.get("etag")) return new Response(null, { status: 304, headers });
+  if (wanted === "none") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
+  const [from, to] = wanted ?? [0, size];
+  if (wanted) headers.set("content-range", `bytes ${from}-${to - 1}/${size}`);
+  headers.set("content-length", String(to - from));
+  return new Response(to <= start.length ? start.subarray(from, to) : rest(from, to), { status: wanted ? 206 : 200, headers });
+}
+/** The page at `page`, of which these are the `bytes`, with what it shows from its own folder put into it, as `read` gives that. */
+export async function drawn(page: string, bytes: Uint8Array | null, known: string | null, read: (path: string, most: number) => Promise<Uint8Array | null>): Promise<Response> {
+  if (!bytes) throw new Refused(413, "too_large", "This page is too long to show");
+  const letters = lettersOf(Buffer.from(bytes), false);
+  if (letters === null) throw new Refused(415, "no_text", "This is no page");
+  const html = await whole(new TextDecoder(letters).decode(bytes), page, read), headers = { ...ONLY_READ, "content-type": "text/plain; charset=utf-8", etag: tagOf(Buffer.from(html)) };
+  return known !== null && strong(known) === headers.etag ? new Response(null, { status: 304, headers }) : new Response(html, { headers });
+}
 
 /**
  * The files of this PC as its person may see and edit them. Whoever asks may type into its terminals too, so what is
@@ -54,42 +87,22 @@ export class Files {
   /** `kept`: folders nobody reaches into, beside the ones in KEYS: where Ovis has its own records. */
   constructor(private readonly kept: readonly string[] = []) {}
 
-  /** The folder's entries, or the file, whole or the part that `range` wants, `until` the right to it ends, and nothing while it is still what `known` names. `anyLetters`: who asks reads a text that is not UTF-8 too. `folder` is the pane's, for a path that begins nowhere; null without a pane. */
-  async read(path: string, folder: string | null, { range = null, known = null, download = false, anyLetters = false, until }: { range?: string | null; known?: string | null; download?: boolean; anyLetters?: boolean; until?: Until | undefined } = {}): Promise<Response> {
-    const real = await this.reach(path, folder ?? ""), isKnown = (tag: string): boolean => known !== null && strong(known) === strong(tag);
+  /** The folder's entries, or the file, as it is asked for, `until` the right to it ends. `folder` is the pane's, for a path that begins nowhere; null without a pane. */
+  async read(path: string, folder: string | null, asked: Asked = {}): Promise<Response> {
+    const real = await this.reach(path, folder ?? ""), { known = null, until } = asked;
     if ((await lstat(real)).isDirectory()) {
       const found = await list(real), allow = await this.#takes(join(real, "new"), folder) ? "GET, PUT" : "GET";
       // by what somebody sees of it: the size of a file that is written all the time makes no other list
       const etag = `W/${tagOf(Buffer.from(JSON.stringify([found.path, found.cut, allow, found.entries.map(({ name, folder }) => [name, folder])])))}`;
       const headers = { "cache-control": "no-store", allow, etag };
-      return isKnown(etag) ? new Response(null, { status: 304, headers }) : Response.json(found, { headers });
+      return known !== null && strong(known) === strong(etag) ? new Response(null, { status: 304, headers }) : Response.json(found, { headers });
     }
     const file = await this.#open(real, constants.O_RDONLY);
     let streams = false;
     try {
-      const info = await file.stat({ bigint: true }), size = Number(info.size);
-      const start = await part(file, 0, Math.min(size, MOST_EDITED)), letters = lettersOf(start, start.length < size), text = letters !== null && (anyLetters || isText(start, start.length < size));
-      const type = typeOf(real, text), whole = start.length === size;
-      const wanted = range === null ? null : rangeOf(range, size);
-      if (type === "text/plain" && size > MOST_TEXT && !wanted && !download) throw new Refused(413, "too_large", "This text is too long to show at once");
-      const headers = new Headers({
-        "content-type": type === "text/plain" ? `text/plain; charset=${letters}` : type,
-        "content-disposition": `${download || type === "application/octet-stream" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(basename(real)).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)}`,
-        etag: text && whole ? tagOf(start) : `"${info.mtimeNs}-${size}"`,
-        allow: whole && isText(start) && await this.#editable(real, folder ?? "") ? "GET, PUT" : "GET",
-        "accept-ranges": "bytes", ...ONLY_READ,
-      });
-      // a browser's own PDF viewer does not start under this, and runs no script of the PDF on this origin
-      if (type === "application/pdf") headers.delete("content-security-policy");
-      if (isKnown(headers.get("etag")!)) return new Response(null, { status: 304, headers });
-      if (wanted === "none") return new Response(null, { status: 416, headers: { "content-range": `bytes */${size}` } });
-      const [from, to] = wanted ?? [0, size];
-      if (wanted) headers.set("content-range", `bytes ${from}-${to - 1}/${size}`);
-      headers.set("content-length", String(to - from));
-      const init = { status: wanted ? 206 : 200, headers };
-      if (to <= start.length) return new Response(start.subarray(from, to), init);
-      streams = true;
-      return new Response(stream(file, from, to, until), init);
+      const info = await file.stat({ bigint: true }), size = Number(info.size), start = await part(file, 0, Math.min(size, MOST_EDITED));
+      const puts = start.length === size && isText(start) && await this.#editable(real, folder ?? "");
+      return given({ path: real, size, stamp: String(info.mtimeNs), start, puts, rest: (from, to) => { streams = true; return stream(file, from, to, until); } }, asked);
     } finally { if (!streams) await file.close(); }
   }
 
@@ -102,18 +115,13 @@ export class Files {
 
   /** The page at `path`, as `read` gives a file and as a text too, with what it shows from its own folder put into it: nothing that `read` would not give, and nothing that only a link leads to. */
   async page(path: string, folder: string | null, known: string | null = null): Promise<Response> {
-    const page = await this.reach(path, folder ?? ""), bytes = await this.#whole(page, MOST_TEXT);
-    if (!bytes) throw new Refused(413, "too_large", "This page is too long to show");
-    const letters = lettersOf(bytes, false);
-    if (letters === null) throw new Refused(415, "no_text", "This is no page");
-    const html = await whole(new TextDecoder(letters).decode(bytes), page, async (path, most) => {
+    const page = await this.reach(path, folder ?? "");
+    return drawn(page, await this.#whole(page, MOST_TEXT), known, async (path, most) => {
       try {
         const real = await this.reach(path, "");
         return within(page, real) === null ? null : await this.#whole(real, most);
       } catch { return null; }
     });
-    const headers = { ...ONLY_READ, "content-type": "text/plain; charset=utf-8", etag: tagOf(Buffer.from(html)) };
-    return known !== null && strong(known) === headers.etag ? new Response(null, { status: 304, headers }) : new Response(html, { headers });
   }
   /** All of the file that stands at `real`, null for one of more than `most` bytes. */
   async #whole(real: string, most: number): Promise<Buffer<ArrayBuffer> | null> {
@@ -314,16 +322,18 @@ async function identity(path: string): Promise<string | null> {
 }
 
 /** The path, and the others that lead to the same place where Linux has a part of a disk mounted twice. */
-async function namesOf(path: string): Promise<string[]> {
-  if (process.platform !== "linux") return [path];
-  const mounts = (await readFile("/proc/self/mountinfo", "utf8")).trim().split("\n").map((line) => {
+const namesOf = async (path: string): Promise<string[]> => process.platform === "linux" ? namesIn(await readFile("/proc/self/mountinfo", "utf8"), path) : [path];
+/** The same by the `table` of what is mounted on a Linux, this one or another. */
+export function namesIn(table: string, path: string): string[] {
+  const inside = (folder: string, path: string): boolean => !/^\.\.(?:\/|$)/.test(posix.relative(folder, path));
+  const mounts = table.trim().split("\n").map((line) => {
     const [, , disk, root, at] = line.split(" ").map((field) => field.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8))));
     return { disk: disk!, root: root!, at: at! };
   });
   // of two at one place the later one is on top
   const own = mounts.filter(({ at }) => inside(at, path)).reduce((found, mount) => mount.at.length >= found.at.length ? mount : found);
-  const onDisk = join(own.root, relative(own.at, path));
-  return [path, ...mounts.filter(({ disk, root }) => disk === own.disk && inside(root, onDisk)).map(({ root, at }) => join(at, relative(root, onDisk)))];
+  const onDisk = posix.join(own.root, posix.relative(own.at, path));
+  return [path, ...mounts.filter(({ disk, root }) => disk === own.disk && inside(root, onDisk)).map(({ root, at }) => posix.join(at, posix.relative(root, onDisk)))];
 }
 
 /** Windows signs in to whatever host a path names, with the person's password: so none but the pane's own, also behind a link. */
@@ -342,7 +352,7 @@ async function onThisPc(path: string, folder: string): Promise<void> {
 }
 
 /** Names as people count: 2 comes before 10. One that is made for each two of them would hold up all terminals while a large folder stands open. */
-const { compare } = new Intl.Collator(undefined, { numeric: true });
+export const { compare } = new Intl.Collator(undefined, { numeric: true });
 async function list(path: string): Promise<Folder> {
   const names = (await readdir(path)).sort(compare);
   const entries = await Promise.all(names.slice(0, MOST_ENTRIES).map(async (name) => {

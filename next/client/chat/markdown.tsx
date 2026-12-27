@@ -1,7 +1,6 @@
 import { ChartColumn, CircleDot, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from "lucide-react";
-import { Marked, type Token, Tokenizer, type Tokens } from "marked";
-import cjkFriendly from "marked-cjk-friendly";
-import { createContext, Fragment, memo, type ReactNode, useContext } from "react";
+import type { Token, Tokens, TokensList } from "marked";
+import { createContext, Fragment, memo, type ReactNode, useContext, useMemo } from "react";
 import { addressIn } from "../address.ts";
 import { later } from "../later.ts";
 import { placed, withoutPart } from "../box/files.ts";
@@ -12,45 +11,10 @@ import { fence } from "./fence.ts";
 import { FileName } from "./file-name.tsx";
 import { addressesIn, BoxAddress, Linked } from "./linked.tsx";
 import { t } from "./words.ts";
-import { formulas } from "./formula.ts";
-import { isFolder, isLined, isPath, pathsIn, sharedEnds } from "./paths.ts";
+import { isFolder, isPath, pathsIn, sharedEnds } from "./paths.ts";
+import { isHtml, partsOf, reader } from "./lexer.ts";
 import "../written.css";
 
-/** Reads the text only; what is shown is made here from what it read, so nothing an agent writes becomes HTML. */
-const reader = new Marked(cjkFriendly(), { breaks: true, extensions: formulas, tokenizer: {
-  // `src/__tests__/a.ts` keeps its lines: `all` has what stood before the rest of it too
-  emStrong: (rest, all) => rest.startsWith("_") && isLined(all.slice(0, all.length - rest.length), rest) ? undefined : false,
-  // and with Windows the sign before them, `src\__tests__\a.ts`
-  escape: (rest) => /^\\__\w{1,40}?__\\/.test(rest) ? undefined : false,
-  // only two strike out: with one, Korean and Japanese write from where to where ("3~6개를 300~800줄")
-  del: (from) => from.startsWith("~~") ? false : undefined,
-  table(src) {
-    const table = Tokenizer.prototype.table.call(this as Tokenizer, src);
-    return table && whole(table, (text) => this.lexer.inline(text));
-  },
-} });
-/** What a row has beyond its head, as `git log | head` that nobody escaped, stands in its last cell: the reader drops it, and half a command looks like a whole one. */
-function whole(table: Tokens.Table, tokensOf: (text: string) => Token[]): Tokens.Table {
-  const count = table.header.length;
-  table.raw.split("\n").slice(2, 2 + table.rows.length).forEach((line, at) => {
-    // where the reader takes a line apart: at each `|` but one with an odd number of `\` before it
-    const signs: number[] = [];
-    for (let i = 0, slashes = 0; i < line.length; i += 1) {
-      if (line[i] === "|" && slashes % 2 === 0) signs.push(i);
-      slashes = line[i] === "\\" ? slashes + 1 : 0;
-    }
-    const isBlank = (from: number, to?: number): boolean => line.slice(from, to).trim() === "", first = signs.length > 0 && isBlank(0, signs[0]) ? 1 : 0;
-    let last = signs.length;
-    while (last > first && isBlank(signs[last - 1]! + 1, signs[last])) last -= 1;
-    if (last - first + 1 <= count) return;
-    // as it was written, with its blanks and also where nothing stands between two of them
-    const from = first + count - 2, text = line.slice(from < 0 ? 0 : signs[from]! + 1, signs[last]).trim().replaceAll("\\|", "|");
-    Object.assign(table.rows[at]![count - 1]!, { text, tokens: text.length > MOST_CELL ? [{ type: "text", raw: text, text }] : tokensOf(text) });
-  });
-  return table;
-}
-/** Nobody reads a longer one, and to look for signs in it takes long. */
-const MOST_CELL = 10_000;
 /** So far an address in a reply goes. A bracket that closes what stands around it ends it where no more of an address follows, as in `(…/대한민국)에서`; and so does another address that is not in its path, its query or behind its `#`. */
 function endIn(raw: string): number {
   const next = /[^/=?#&](?=https?:\/\/)/i.exec(raw.slice(1)), end = next ? next.index + 2 : raw.length, open: string[] = [];
@@ -80,24 +44,45 @@ export const asWritten = (): undefined => undefined;
 /** How a file that is read as a page has the HTML in it shown; not in a chat, where a tag stands as it was written: there it is what the words are about. */
 export const Html = createContext<AsHtml>(asWritten);
 export type AsHtml = (tokens: readonly Token[], show: (token: Token) => ReactNode, make: { linked: typeof linked; pictured: typeof pictured }) => ReactNode | undefined;
-const isHtml = ({ type }: Token): boolean => type === "html";
+
+/** What stands for a text that was read: what the files it names have in common, and its `parts`. */
+function drawingOf(tokens: TokensList, html: AsHtml, own: boolean, size = Infinity): { shared: string; parts: (() => ReactNode)[] } {
+  const links = JSON.stringify(tokens.links), all = tokens.map(({ raw }) => raw).join("").toLowerCase();
+  // what only says where a link leads is not shown, but for one that no link takes: some write their sources so
+  const taken = (token: Token): boolean => token.type === "def" && all.split(`[${token["tag"]}]`).length > 2;
+  const show = (token: Token): ReactNode => <Block token={token} links={links} />;
+  return { shared: sharedEnds(filesIn(tokens, own)), parts: partsOf(tokens, size).map(({ from, to, html: tagged }) => () => {
+    const some = tokens.slice(from, to), shown = tagged ? html(some.filter((token) => !taken(token)), show, { linked, pictured }) : undefined;
+    return shown === undefined ? some.map((token, i) => !taken(token) && <Fragment key={from + i}>{show(token)}</Fragment>) : shown;
+  }) };
+}
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const html = useContext(Html), own = useContext(Own);
   // thousands of quotes in quotes are too deep for the stack; one such answer must not take the chat with it
   try {
-    const tokens = reader.lexer(text), links = JSON.stringify(tokens.links);
-    // what only says where a link leads is not shown, but for one that no link takes: some write their sources so
-    const all = text.toLowerCase(), taken = (token: Token): boolean => token.type === "def" && all.split(`[${token["tag"]}]`).length > 2;
-    const show = (token: Token): ReactNode => <Block token={token} links={links} />, shown = tokens.some(isHtml) ? html(tokens.filter((token) => !taken(token)), show, { linked, pictured }) : undefined;
-    return <Shared.Provider value={sharedEnds(filesIn(tokens, own))}>{shown === undefined ? tokens.map((token, i) => !taken(token) && <Fragment key={i}>{show(token)}</Fragment>) : shown}</Shared.Provider>;
+    const { shared, parts } = drawingOf(reader.lexer(text), html, own);
+    return <Shared.Provider value={shared}>{parts.map((part, i) => <Fragment key={i}>{part()}</Fragment>)}</Shared.Provider>;
   } catch { return <p className="whitespace-pre-wrap">{text}</p>; }
 });
 
+/** So many blocks of a long text are drawn at once: a phone takes a tenth of a second for them. */
+export const BLOCKS = 100;
+/** A text that was read elsewhere, the first `most` parts of it. One that stands there is not drawn anew, and each has a box of its own: the browser goes through all that stand beside a new one. */
+export function Drawn({ tokens, most }: { tokens: TokensList; most: number }) {
+  const html = useContext(Html), own = useContext(Own), { shared, parts } = useMemo(() => {
+    try { return drawingOf(tokens, html, own, BLOCKS); } catch { return { shared: "", parts: [() => <p className="whitespace-pre-wrap">{tokens.map(({ raw }) => raw).join("")}</p>] }; }
+  }, [tokens, html, own]);
+  return <Shared.Provider value={shared}>{parts.length === 1 ? <Part part={parts[0]!} /> : parts.slice(0, most).map((part, i) => <div key={i} className="some"><Part part={part} /></div>)}</Shared.Provider>;
+}
+const Part = memo(({ part }: { part: () => ReactNode }) => part());
+
+/** The number of a heading among those of a file (box/reading.ts). */
+const placeIn = (token: Token): number | undefined => (token as Tokens.Generic)["at"];
 /** One paragraph or the like. While a text is written only its last one is drawn anew, and all of them where one more says where the links lead. */
 const Block = memo(function Block({ token }: { token: Token; links: string }) {
   try { return block(token); } catch { return <p className="whitespace-pre-wrap">{token.raw}</p>; }
-}, (a, b) => a.token.type === b.token.type && a.token.raw === b.token.raw && a.links === b.links);
+}, (a, b) => a.token.type === b.token.type && a.token.raw === b.token.raw && placeIn(a.token) === placeIn(b.token) && a.links === b.links);
 
 type Show = (token: Token, before?: Token) => ReactNode;
 const apart = (tokens: readonly Token[], show: Show): ReactNode => tokens.map((token, i) => <Fragment key={i}>{show(token, tokens[i - 1])}</Fragment>);
@@ -115,7 +100,7 @@ function block(token: Token): ReactNode {
       return language === "mermaid" ? <Diagram code={code}>{plain}</Diagram> : language === "math" ? <Formula tex={code} block written={plain} /> : plain; }
     case "chart": return <Chart path={token["path"]} name={token["name"]} title={token["title"]} />;
     case "maths": return <p className="whitespace-pre-wrap"><Formula tex={token["text"]} block written={token.raw.trimEnd()} /></p>;
-    case "heading": { const Heading = `h${Math.min(6, token["depth"] + 2)}` as "h3"; return <Heading>{inline(token.tokens)}</Heading>; }
+    case "heading": { const Heading = `h${Math.min(6, token["depth"] + 2)}` as "h3"; return <Heading data-at={placeIn(token)}>{inline(token.tokens)}</Heading>; }
     case "hr": return <hr />;
     case "blockquote": return quote(token as Tokens.Blockquote);
     case "list": return list(token as Tokens.List);

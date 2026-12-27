@@ -1,11 +1,15 @@
 import { expect, it } from "bun:test";
-import { tagsOf } from "./tags.ts";
+import { isTag, tagsOf } from "./tags.ts";
 
 const read = (...pieces: (string | null)[]): (string | null)[] => tagsOf(pieces).map((made) => made?.join("") ?? null);
 
 it("leaves names in angles that are no tags of HTML as they were written", () => {
   expect(read("<name>", null, "Promise<void> and a < b, <B Class=x>this</B>")).toEqual(["&lt;name>", null, "Promise&lt;void> and a &lt; b, <b>this</b>"]);
   expect(read("<x-hole at=\"0\">", "<İ><Div align=\"center\">İ</Div>")).toEqual(["&lt;x-hole at=\"0\">", "&lt;İ><Div align=\"center\">İ</Div>"]);
+});
+
+it("tells a tag of HTML from a name in angles", () => {
+  expect(["<b>", "</B>", '<img src="a">', "<!-- a -->", "<name>", "<input-file>", "<", "<İ>"].map(isTag)).toEqual([true, true, true, true, false, false, false, false]);
 });
 
 it("takes no tag for one that was never closed, or whose words were not", () => {
