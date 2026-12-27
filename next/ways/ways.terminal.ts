@@ -3035,6 +3035,9 @@ export const TERMINAL_WAYS: Ways = {
     ok(!terminal.typed.includes("\x03"));
     // chosen anew in herdr it counts at once
     pc.put({ ...desk, only_marks: undefined });
+    // the page has heard of it once it has of what came after
+    pc.change("refund", { title: "Heard" });
+    await see(listed(page, "Heard"));
     await page.mouse.dblclick(end, y);
     await until(async () => (await taken()).at(-1) === "harbour");
   } },
