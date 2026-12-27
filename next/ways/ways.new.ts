@@ -195,7 +195,7 @@ export const NEW_WAYS: Ways = {
     const list = page.locator(".list"), popup = page.getByRole("dialog", { name: /^New workspace/ });
     await see(list);
     await keep(list);
-    const opens = async (): Promise<void> => { await tap(page.getByRole("link", { name: "New work · 쓰래드리퍼" })); await see(popup); await until(async () => { const { x, y, width, height } = (await popup.boundingBox())!; return x === 0 && width === 390 && height <= 776.5 && Math.abs(y + height - 844) <= 1; }); };
+    const opens = async (): Promise<void> => { await tap(page.getByRole("button", { name: /^PCs:/ })); await tap(page.getByRole("dialog", { name: /^PCs:/ }).getByRole("button", { name: "New work", exact: true })); await see(popup); await until(async () => { const { x, y, width, height } = (await popup.boundingBox())!; return x === 0 && width === 390 && height <= 776.5 && Math.abs(y + height - 844) <= 1; }); };
     await opens();
     for (const one of [agent(page), field(page, "Directory"), popup.getByRole("button", { name: "Cancel", exact: true }), popup.getByRole("button", { name: "Start", exact: true })]) ok((await one.boundingBox())!.height >= 44, "as large as a finger");
     await agent(page).tap();
@@ -346,7 +346,9 @@ export const NEW_WAYS: Ways = {
   "the keyboard does not get into the list of a phone while new work still loads over it": { size: { width: 390, height: 844 }, async walk({ page, pc, open }) {
     const bring = pc.hold(/\/new-.*\.js$/);
     await open("/next/");
-    const list = page.locator(".list"), link = page.getByRole("link", { name: "New work · 쓰래드리퍼" });
+    const list = page.locator(".list");
+    await tap(page.getByRole("button", { name: /^PCs:/ }));
+    const link = page.getByRole("dialog", { name: /^PCs:/ }).getByRole("button", { name: "New work", exact: true });
     await see(link);
     await tap(link);
     await until(() => page.evaluate<boolean>("document.activeElement?.getAttribute('aria-label') === 'New work'"));
@@ -356,6 +358,7 @@ export const NEW_WAYS: Ways = {
     // and it is to be used again once that has gone
     await page.goBack();
     await gone(agent(page));
+    await tap(page.getByRole("button", { name: /^PCs:/ }));
     await tap(link);
     await see(agent(page));
   } },
@@ -796,5 +799,108 @@ export const NEW_WAYS: Ways = {
     await page.getByRole("button", { name: "Git / Issue / PR", exact: true }).click();
     await address.fill("git@github.com:acme/app.git");
     equal(await address.inputValue(), "git@github.com:acme/app.git");
+  } },
+
+  "the left sidebar plus button opens a new shell workspace immediately like the Herdr app, inheriting the focused pane folder or home": { ...PC, async walk({ page, pc, pcs, open }) {
+    pc.gone("question:q1");
+    await open("/next/pane/pay");
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await until(() => /\/pane\/new\d+\/terminal$/.test(path(page)));
+    equal(await page.getByRole("dialog", { name: /^New workspace/ }).count(), 0);
+    deepEqual(pc.layouts.at(-1), { do: "new_workspace", folder: "/home/me/shop" });
+
+    // Per-PC plus button on another PC starts in that PC's home when focus is on a different PC.
+    const mini = pcs.get("mini")!;
+    await page.getByRole("button", { name: "New work · 맥미니" }).click();
+    await until(() => /\/pc\/mini\/pane\/new\d+\/terminal$/.test(path(page)));
+    deepEqual(mini.layouts.at(-1), { do: "new_workspace", folder: "~" });
+
+    // Collapsed sidebar rail plus button also creates a shell workspace immediately.
+    await page.getByRole("button", { name: "Hide workspace list" }).click();
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await until(() => mini.layouts.length === 2);
+    deepEqual(mini.layouts.at(-1), { do: "new_workspace", folder: "~" });
+
+    // Refusal shows an error banner without leaving a stale modal.
+    mini.refuses = "The Herdr app arranges the tabs on this PC";
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await see(page.getByRole("alert").filter({ hasText: "The Herdr app arranges the tabs on this PC" }));
+    mini.refuses = null;
+
+    // Delayed pane events: plus stays disabled across the HTTP-to-event gap AND across folding the sidebar, blocking duplicate clicks until the pane arrives.
+    // Also verifies that a newer failing start on another PC does NOT suppress opening the first PC's valid shell when its event arrives.
+    await page.getByRole("button", { name: "Show workspace list" }).click();
+    await open("/next/pane/pay");
+    const delayedBefore = pc.layouts.length;
+    pc.onChange = () => "delayed1";
+    const topPlus = page.getByRole("button", { name: "New work", exact: true });
+    await topPlus.click();
+    await until(() => pc.layouts.length === delayedBefore + 1);
+    await until(() => topPlus.isDisabled());
+    // Newer start on another PC fails while local PC is still waiting for its pane event.
+    mini.refuses = "The Herdr app arranges the tabs on this PC";
+    await page.getByRole("button", { name: "New work · 맥미니" }).click();
+    await see(page.getByRole("alert").filter({ hasText: "The Herdr app arranges the tabs on this PC" }));
+    mini.refuses = null;
+    // Folding the list preserves pending state on the collapsed rail without allowing a duplicate create.
+    await page.getByRole("button", { name: "Hide workspace list" }).click();
+    await until(() => page.getByRole("button", { name: "New work", exact: true }).isDisabled());
+    equal(pc.layouts.length, delayedBefore + 1);
+    // Delivering the delayed pane event still opens the first PC's new terminal and re-enables the button.
+    const hostPc = pc.entities.get("pc") as Pc;
+    pc.put(
+      { ...hostPc, workspaces: [...hostPc.workspaces, "w-delayed1"] },
+      { kind: "workspace", id: "w-delayed1", name: "delayed1", folder: "/home/me/shop", panes: ["delayed1"], tabs: ["delayed1"] },
+      { kind: "pane", id: "delayed1", title: "zsh", agent: null, folder: "/home/me/shop", status: "idle" },
+    );
+    await until(() => path(page) === "/next/pane/delayed1/terminal");
+    await until(async () => !(await page.getByRole("button", { name: "New work", exact: true }).isDisabled()));
+    pc.onChange = null;
+
+    // Lost response: retains ambiguity (does not hijack an unrelated concurrent shell), survives folding and switching PCs, and blocks duplicates until dismissed.
+    await page.getByRole("button", { name: "Show workspace list" }).click();
+    await open("/next/pane/pay");
+    const beforeCount = pc.layouts.length;
+    pc.onChange = () => null;
+    pc.loseNext = 1;
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await see(page.getByRole("alert").filter({ hasText: "No answer from the PC" }));
+    equal(pc.layouts.length, beforeCount + 1);
+
+    // Concurrent shell created by another device must NOT be selected as reconciliation or clear the warning.
+    const pcNow = pc.entities.get("pc") as Pc;
+    pc.put(
+      { ...pcNow, workspaces: [...pcNow.workspaces, "w-other-dev"] },
+      { kind: "workspace", id: "w-other-dev", name: "other-dev", folder: "/home/me/shop", panes: ["other-shell"], tabs: ["other-shell"] },
+      { kind: "pane", id: "other-shell", title: "zsh", agent: null, folder: "/home/me/shop", status: "idle" },
+    );
+    await Bun.sleep(200);
+    equal(path(page), "/next/pane/pay");
+    await see(page.getByRole("alert").filter({ hasText: "No answer from the PC" }));
+
+    // Folding the list while uncertain keeps the warning and duplicate guard on the collapsed rail.
+    await page.getByRole("button", { name: "Hide workspace list" }).click();
+    await see(page.getByRole("alert").filter({ hasText: "No answer from the PC" }));
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await Bun.sleep(200);
+    equal(pc.layouts.length, beforeCount + 1);
+
+    // Starting on another PC works independently while preserving the uncertain guard for the first PC.
+    await page.getByRole("button", { name: "Show workspace list" }).click();
+    const miniBefore = mini.layouts.length;
+    await page.getByRole("button", { name: "New work · 맥미니" }).click();
+    await until(() => mini.layouts.length === miniBefore + 1 && /\/pc\/mini\/pane\/new\d+\/terminal$/.test(path(page)));
+    await page.locator('a[href="/next/pane/pay"]').first().click();
+    await until(() => path(page) === "/next/pane/pay");
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await see(page.getByRole("alert").filter({ hasText: "No answer from the PC" }));
+    equal(pc.layouts.length, beforeCount + 1);
+
+    // Dismissing the warning for this PC allows a fresh attempt.
+    await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+    pc.onChange = null;
+    await page.getByRole("button", { name: "New work", exact: true }).click();
+    await until(() => /\/pane\/new\d+\/terminal$/.test(path(page)));
+    equal(pc.layouts.length, beforeCount + 2);
   } },
 };

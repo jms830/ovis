@@ -1319,3 +1319,43 @@ it("says why a file brings no theme, and that there is no more room", async () =
   const themes = await Promise.all(Array.from({ length: 12 }, (_, i) => themeOf(`Theme ${i}`)));
   expect(await read("base00: '101418'\nbase05: 'e0e4e8'", { themes, dark: null, light: null })).toEqual(["full", 12]);
 });
+
+it("defaults status signs to the Herdr app and preserves explicit classic, earlier, dots, and symbols choices", () => {
+  store.clear();
+  settingsMod.refresh(false);
+  settingsMod.apply();
+  expect(settingsMod.settings.signs).toBe("herdr");
+
+  // Explicit Classic persists across reloads and survives today's Ovis rewriting statusIndicators: "classic".
+  settingsMod.set("statusIndicators", "classic", LIVE);
+  expect(settingsMod.settings.signs).toBe("classic");
+  expect(store.get("ovis:herdr-signs")).toBe('"classic:classic"');
+  settingsMod.refresh(false);
+  settingsMod.apply();
+  expect(settingsMod.settings.signs).toBe("classic");
+
+  // Switching to Herdr app returns to default without leaving a redundant key behind.
+  settingsMod.set("statusIndicators", "herdr", LIVE);
+  expect(settingsMod.settings.signs).toBe("herdr");
+  expect(store.get("ovis:herdr-signs")).toBeUndefined();
+
+  // Choosing Dots or Symbols in today's Ovis is respected; choosing Herdr app overrides it without changing statusIndicators.
+  settingsMod.set("statusIndicators", "symbols", LIVE);
+  expect(settingsMod.settings.signs).toBe("symbols");
+  expect(store.get("ovis:herdr-signs")).toBeUndefined();
+  settingsMod.set("statusIndicators", "herdr", LIVE);
+  expect(settingsMod.settings.signs).toBe("herdr");
+  expect(store.get("ovis:herdr-signs")).toBe('"symbols"');
+  expect(JSON.parse(store.get("ovis:settings")!).statusIndicators).toBe("symbols");
+
+  // If today's Ovis later changes statusIndicators to another value, the override yields to it.
+  store.set("ovis:settings", JSON.stringify({ ...JSON.parse(store.get("ovis:settings")!), statusIndicators: "dots" }));
+  settingsMod.refresh(false);
+  settingsMod.apply();
+  expect(settingsMod.settings.signs).toBe("dots");
+
+  // Earlier Ovis still uses its own key beside statusIndicators.
+  settingsMod.set("statusIndicators", "earlier", LIVE);
+  expect(settingsMod.settings.signs).toBe("earlier");
+  expect(store.get("ovis:herdr-signs")).toBe('"earlier:dots"');
+});

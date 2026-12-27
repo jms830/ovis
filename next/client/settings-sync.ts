@@ -321,9 +321,9 @@ export function write(name: string, value: unknown, pc?: { address: string; watc
     remember(SEPARATE[name]!, value === null ? null : JSON.stringify(value));
     if (name === "enterSends") change({ enterSends: value ?? true }); if (name === "terminalImages") remember("ovis:terminal-images", null);
   } else if (name === "statusIndicators") {
-    const own = value === "herdr" || value === "earlier" ? value : null;
-    keepSigns(own);
-    if (!own) show({ statusIndicators: value });
+    if (value === "herdr" || value === "earlier") keepSigns(value);
+    else if (value === "classic") { show({ statusIndicators: "classic" }); keepSigns("classic"); }
+    else { keepSigns(null); show({ statusIndicators: value }); }
   } else {
     show(name === "releasePaneAway" && value === false ? { releasePaneAway: false, followHerdrFocus: false } : { [name]: value });
     if (name === "darkTheme" || name === "lightTheme") {
