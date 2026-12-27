@@ -379,8 +379,18 @@ export const BROWSER_WAYS: Ways = {
     await steps.first().click();
     const past = page.getByRole("group", { name: "Press “Next”: something covers it" });
     await see(past.locator("img"));
+    // all of it is in the box, and the mark on what was pressed: a tenth from its left, half way down
+    const whole = (await past.boundingBox())!, still = (await past.locator("img").boundingBox())!, mark = (await past.locator("img + i").boundingBox())!;
+    ok(still.y + still.height <= whole.y + whole.height && still.x >= whole.x);
+    deepEqual([(mark.x - still.x) / still.width, (mark.y - still.y) / still.height].map((part) => Math.round(part * 100)), [10, 50]);
     await page.keyboard.press("Escape");
     await gone(past);
+    await steps.first().press("Enter");
+    await button(page, "Back to the page as it is now").click();
+    await gone(past);
+    equal(await steps.first().evaluate((one) => one === one.ownerDocument.activeElement), true);
+    await page.keyboard.press("ArrowRight");
+    equal(await steps.nth(1).evaluate((one) => one === one.ownerDocument.activeElement), true);
     const full = await shot(page, { width: 600, height: 800, written: true }), empty = await shot(page, { width: 600, height: 800 }), hand = says.locator("xpath=following-sibling::div[1]");
     step(4, { name: "Go", box: { x: .1, y: .3, width: .2, height: .05 } });
     await until(async () => await opacity(says) === 1);

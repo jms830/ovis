@@ -50,7 +50,7 @@ export function AgentHand({ line, picture, agent, taken, ends }: { line: Browser
     <canvas ref={glass} className={`agent-glass ${OVER} size-22 rounded-full opacity-0`} />
     <div ref={dots}>{Array.from({ length: 8 }, (_, i) => <i key={i} className={`${OVER} size-2 rounded-full bg-[#15171b] opacity-0 shadow-[0_0_0_1.5px_#fff]`} />)}</div>
     <div ref={sweep} data-to="agent" className={`agent-sweep ${OVER} h-full w-full opacity-0`} />
-    <div ref={says} className={`group/says ${OVER} max-w-60 rounded-lg border border-hair-strong bg-pop px-2.5 py-1.5 text-xs/tight font-medium text-strong opacity-0 shadow-menu`}><span ref={words} className="block group-data-[failed=true]/says:text-blocked" /></div>
+    <div ref={says} className={`group/says ${OVER} max-w-60 rounded-lg bg-pop px-2.5 py-1.5 text-xs/tight font-medium text-balance text-strong opacity-0 shadow-[0_0_0_1px_#fff,0_0_0_2.5px_#15171b,0_8px_20px_-4px_#0006]`}><span ref={words} className="block group-data-[failed=true]/says:text-blocked" /></div>
     <div ref={across} className={`${OVER} opacity-0`}><div ref={down}><div ref={tip} className="origin-top-left">
       <svg viewBox="0 0 24 24" width="26" height="26" className={`-mt-0.5 -ml-1 block ${SIGN}`}><path d="M4 2.5 20 11l-7 2.2L9.4 20Z" fill="#15171b" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" /></svg>
       <span className="absolute top-4.5 left-4 block rounded-[5px] bg-pop shadow-[0_0_0_1.5px_#fff]"><Mark agent={agent} size={17} /></span>
@@ -64,30 +64,40 @@ const ICONS: Record<NonNullable<PageAct["kind"]>, LucideIcon> = { read: Eye, scr
 export function Trail({ line, picture, acts, taken, chosen, choose }: { line: BrowserLine; picture: RefObject<HTMLCanvasElement | null>; acts: readonly PageAct[]; taken: boolean; chosen: number | null; choose: (n: number | null) => void }) {
   const [stills] = useState(() => new Stills()), all = useSyncExternalStore(stills.subscribe, stills.now), row = useRef<HTMLOListElement>(null), last = acts.at(-1)?.n;
   useLayoutEffect(() => {
-    const take = (): void => {
+    const take = (isNew = false): void => {
       const { page, drawn, acts } = line.now();
       if (page?.taken) stills.hides(drawn?.document);
-      else stills.takes(acts, picture.current!, drawn?.document);
+      else stills.takes(acts, picture.current!, drawn?.document, isNew);
     };
     take();
-    const over = line.subscribe(take);
-    return () => { over(); stills.clear(); };
+    const over = line.subscribe(() => take()), unwatched = line.watch(() => take(true));
+    return () => { over(); unwatched(); stills.clear(); };
   }, [line, stills]);
   // the newest one is in view, unless somebody looks at another
   useEffect(() => { if (chosen === null) row.current?.scrollTo({ left: row.current.scrollWidth }); }, [last, chosen]);
   useEffect(() => { if (chosen !== null && (taken || !acts.some(({ n }) => n === chosen))) choose(null); }, [acts, chosen, taken]);
   const shown = acts.find(({ n }) => n === chosen), still = shown && all.get(shown.n);
-  const leaves = (event: ReactKeyboardEvent): void => { if (event.key === "Escape" && shown) { event.stopPropagation(); choose(null); } };
+  const buttons = (): HTMLButtonElement[] => [...row.current!.querySelectorAll("button")];
+  /** Back to the step that was looked at. */
+  const closes = (): void => { buttons()[acts.findIndex(({ n }) => n === chosen)]?.focus(); choose(null); };
+  const onKeys = (event: ReactKeyboardEvent): void => {
+    if (event.key === "Escape" && shown) { event.stopPropagation(); closes(); return; }
+    const all = buttons(), at = all.indexOf(event.target as HTMLButtonElement), to = at < 0 ? undefined : { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: all.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    all[Math.max(0, Math.min(all.length - 1, to))]!.focus();
+  };
   return <>
-    {shown && <div role="group" aria-label={t.act(shown)} className="absolute inset-0 z-10 flex flex-col bg-panel" onKeyDown={leaves}>
-      <div className="flex h-10 flex-none items-center gap-2 border-b border-hair bg-chrome pr-1.5 pl-3 text-xs"><b className={`min-w-0 flex-1 truncate font-medium ${shown.ends === "failed" ? "text-blocked" : "text-strong"}`}>{t.act(shown)}</b><button type="button" className={SMALL} aria-label={t.toNow} title={t.toNow} onClick={() => choose(null)}><X size={14} aria-hidden /></button></div>
-      <div className="grid min-h-0 flex-1 place-items-center p-3">{still ? <div className="relative max-h-full min-h-0"><img src={still} alt="" className="block max-h-full max-w-full rounded-md" />{shown.box && shown.box.width > 0 && <i className="absolute rounded-md shadow-[0_0_0_2px_#15171b,0_0_0_3.5px_#fff]" style={{ left: `${shown.box.x * 100}%`, top: `${shown.box.y * 100}%`, width: `${shown.box.width * 100}%`, height: `${shown.box.height * 100}%` }} />}</div> : <p className="text-center text-xs text-dim">{t.noStill}</p>}</div>
+    {shown && <div role="group" aria-label={t.act(shown)} className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-panel" onKeyDown={onKeys}>
+      <div className="flex h-10 flex-none items-center gap-2 border-b border-hair bg-chrome pr-1.5 pl-3 text-xs"><b className={`min-w-0 flex-1 truncate font-medium ${shown.ends === "failed" ? "text-blocked" : "text-strong"}`}>{t.act(shown)}</b><button type="button" className={SMALL} aria-label={t.toNow} title={t.toNow} onClick={closes}><X size={14} aria-hidden /></button></div>
+      <div className="m-3 grid min-h-0 flex-1 place-items-center [container-type:size]">{still ? <div className="relative size-fit"><img src={still} alt="" className="block max-h-[100cqh] max-w-[100cqw] rounded-md" />{shown.box && shown.box.width > 0 && <i className="absolute rounded-md shadow-[0_0_0_2px_#15171b,0_0_0_3.5px_#fff]" style={{ left: `${shown.box.x * 100}%`, top: `${shown.box.y * 100}%`, width: `${shown.box.width * 100}%`, height: `${shown.box.height * 100}%` }} />}</div> : <p className="text-center text-xs text-dim">{t.noStill}</p>}</div>
     </div>}
-    <ol ref={row} aria-label={t.trail} onKeyDown={leaves} className="absolute inset-x-0 top-full flex h-16 items-center gap-1.5 overflow-x-auto overscroll-contain border-t border-hair bg-chrome px-2 [scrollbar-width:none]">
+    <ol ref={row} aria-label={t.trail} onKeyDown={onKeys} className="absolute inset-x-0 top-full flex h-16 items-center gap-1.5 overflow-x-auto overscroll-contain border-t border-hair bg-chrome px-2 [scrollbar-width:none]">
       {acts.map((act) => { const Icon = ICONS[act.kind ?? "click"], small = all.get(act.n), says = t.act(act); return <li key={act.n} className="flex-none">
-        <button type="button" aria-label={says} title={says} aria-pressed={act.n === chosen} onClick={() => choose(act.n === chosen ? null : act.n)} className="relative grid h-12 w-14 place-items-center overflow-hidden rounded-md border border-hair-strong bg-panel text-dim hover:text-strong aria-pressed:border-strong">
+        <button type="button" tabIndex={act.n === (chosen ?? last) ? 0 : -1} aria-label={says} title={says} aria-pressed={act.n === chosen} onClick={() => choose(act.n === chosen ? null : act.n)} className="relative grid h-12 w-14 place-items-center overflow-hidden rounded-md border border-hair-strong bg-panel text-dim hover:text-strong aria-pressed:border-strong">
           {small && <img src={small} alt="" className="absolute inset-0 size-full object-cover object-top" />}
-          <span className={`${small ? "absolute right-0.5 bottom-0.5" : ""} grid size-5 place-items-center rounded-sm border border-hair-strong bg-pop ${act.ends === "failed" ? "text-blocked" : "text-text"}`}>{act.ends === "failed" ? <X size={12} aria-hidden /> : <Icon size={12} aria-hidden />}</span>
+          {!small && <span className="line-clamp-3 self-start px-1 pt-0.5 text-left text-[10px]/3 break-keep">{says}</span>}
+          <span className={`absolute right-0.5 bottom-0.5 grid size-5 place-items-center rounded-sm border border-hair-strong bg-pop ${act.ends === "failed" ? "text-blocked" : "text-text"}`}>{act.ends === "failed" ? <X size={12} aria-hidden /> : <Icon size={12} aria-hidden />}</span>
         </button></li>; })}
     </ol>
   </>;

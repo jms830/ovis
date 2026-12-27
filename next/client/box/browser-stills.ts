@@ -22,11 +22,11 @@ export class Stills {
   readonly now = (): ReadonlyMap<number, string> => this.#all;
   readonly subscribe = (changed: () => void): (() => void) => { this.#changed.add(changed); return () => { this.#changed.delete(changed); }; };
 
-  /** Of `picture`, which shows `document` now, for those of `acts` that are new. */
-  takes(acts: readonly PageAct[], picture: HTMLCanvasElement, document: string | undefined): void {
+  /** Of `picture`, which shows `document` now, for those of `acts` that are new. `isNew`: it was drawn just now. One that the page was scrolled for waits for that: the picture before is of another place. */
+  takes(acts: readonly PageAct[], picture: HTMLCanvasElement, document: string | undefined, isNew = false): void {
     for (const act of acts) if (act.secret) this.#secret.add(act.document ?? document);
     const news = acts.filter(({ n }) => n > this.#seen);
-    if (!news.length) return;
+    if (!news.length || (!isNew && news.some(({ moved }) => moved))) return;
     this.#seen = news.at(-1)!.n;
     const kept = new Set(acts.map(({ n }) => n));
     // of an act of the page before, or without a name for either, nobody knows what this shows

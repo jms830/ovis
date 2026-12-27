@@ -70,10 +70,10 @@ const ko: Words = {
   act: ({ kind, ends, why, name, chars, secret, box, down = 0, across = 0 }) => {
     const what = name ? `‘${name}’` : "";
     const does = kind === "read" ? what ? `${what} 읽기` : box ? "이 부분 읽기" : "페이지 읽기" : kind === "screenshot" ? "페이지 전체 보기" : kind === "type" ? secret ? "보호된 칸 채우기" : `${what && `${what}에 `}${chars ? `${chars}자 ` : ""}입력`
-      : kind === "press" ? name ? `${name} 키 누르기` : "키 누르기" : kind === "scroll" ? Math.abs(across) > Math.abs(down) ? "옆으로 스크롤" : down < 0 ? "위로 스크롤" : "아래로 스크롤" : kind === "navigate" ? name ? `${name} 열기` : "페이지 불러오기" : kind === "close-window" ? "창 닫기" : kind === "answer-dialog" ? "페이지의 물음에 답하기" : what ? `${what} 누르기` : "여기 누르기";
+      : kind === "press" ? name ? `${name} 키 누르기` : "키 누르기" : kind === "scroll" ? Math.abs(across) > Math.abs(down) ? "옆으로 스크롤" : down < 0 ? "위로 스크롤" : "아래로 스크롤" : kind === "navigate" ? name ? `${name} 열기` : "페이지 불러오기" : kind === "close-window" ? "창 닫기" : kind === "answer-dialog" ? "페이지의 질문에 답하기" : what ? `${what} 누르기` : "여기 누르기";
     return ends === "failed" ? `${does}: ${why === "missing" ? "페이지에 없어요" : why === "hidden" ? "보이지 않아요" : why === "covered" ? "다른 것에 가려져 있어요" : why === "unloaded" ? "불러오지 못했어요" : why === "dialog" ? "페이지가 먼저 답을 기다려요" : "하지 못했어요"}` : ends === "stopped" ? `${does}: 멈춤` : does;
   },
-  trail: "에이전트가 여기서 한 일", toNow: "지금 페이지로 돌아가기", noStill: "이 단계의 그림은 없어요.",
+  trail: "에이전트가 여기서 한 일", toNow: "지금 페이지로 돌아가기", noStill: "이 단계의 화면은 남기지 않았어요.",
   terminalClosed: "이 페이지를 연 터미널은 닫혔어요",
   noPage: "아직 열린 페이지가 없어요", opensOn: (pc) => `위에 주소를 적으면 ${pc}의 브라우저에서 열려요.`, showsToo: (agent) => `${does(agent)} 여는 페이지도 여기에 보여요.`,
   pageClosed: "닫힌 페이지예요.", onlyWatches: "이 기기는 보기만 할 수 있어서 페이지를 보여 주지 않아요.",

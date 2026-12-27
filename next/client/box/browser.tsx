@@ -42,9 +42,9 @@ const BAR = "flex h-10 flex-none items-center gap-0.5 border-b border-hair px-1.
 const BUTTON = "flex h-7 flex-none items-center rounded-md px-2.5 text-xs font-semibold disabled:opacity-50", PLAIN = "border border-hair-strong bg-key text-text hover:text-strong", FIRST = "bg-primary text-on-primary hover:opacity-90";
 
 /** Who has the page, and what the person can do about that. */
-function Whose({ sign, says, more, asks, children }: { sign?: ReactNode; says: string; more?: string | undefined; /** The page waits for them. */ asks?: boolean; children: ReactNode }) {
+function Whose({ sign, says, more, isBad, asks, children }: { sign?: ReactNode; says: string; more?: string | undefined; /** `more` tells of something that came to nothing. */ isBad?: boolean; /** The page waits for them. */ asks?: boolean; children: ReactNode }) {
   return <div className={`${ROW} ${asks ? "bg-blocked-soft" : ""}`}>
-    {sign}<p role="status" className="min-w-0 flex-1" title={[says, more].filter(Boolean).join("\n")}><span className="block truncate font-medium text-strong">{says}</span>{more && <span className="block truncate text-dim">{more}</span>}</p>{children}
+    {sign}<p role="status" className="min-w-0 flex-1" title={[says, more].filter(Boolean).join("\n")}><span className="block truncate font-medium text-strong">{says}</span>{more && <span className={`block truncate ${isBad ? "text-blocked" : "text-dim"}`}>{more}</span>}</p>{children}
   </div>;
 }
 
@@ -83,7 +83,7 @@ export function Browser({ pc, pane, ends }: BoxProps) {
   const is = drawn && (drawn.front !== page?.front || lost && drawn.url !== page?.url) ? drawn : page, url = sent ?? is?.url ?? "";
 
   /** An act of the agent that somebody goes back to. */
-  const [chosen, choose] = useState<number | null>(null), manner = useManner(), last = acts.at(-1), works = page?.driven === true && !page.taken, /** What the agent did has its room from the first moment: with one that comes later the page would get another size. */ trails = uses && (page ? page.driven || acts.length > 0 : page === undefined && pane.page?.driven !== undefined);
+  const [chosen, choose] = useState<number | null>(null), manner = useManner(), last = acts.at(-1), works = page?.driven === true && !page.taken, /** What the agent did has its room from the first moment: with one that comes later the page would get another size. */ trails = uses && (page ? page.driven || acts.length > 0 : pane.page?.driven !== undefined);
 
   /** Puts what is marked there into the clipboard, whose place the browser holds until it has come; with nothing marked it keeps what it has. */
   async function copies(): Promise<void> {
@@ -168,7 +168,7 @@ export function Browser({ pc, pane, ends }: BoxProps) {
     {uses && page && (isLeft ? <Whose says={t.terminalClosed}>{act(t.closePage, "close")}</Whose>
       : mine && page.driven ? <Whose asks sign={<Hand size={15} className="flex-none text-blocked" aria-hidden />} says={page.reason ? `“${page.reason}”` : t.youHave} more={t.cannotSee(agent ?? t.anAgent)}>{act(page.reason ? t.handDone : t.giveBack, "give", FIRST)}</Whose>
       : mine ? agent && <Whose says={t.youOpened}>{act(t.handTo(agent), "give")}</Whose>
-      : page.driven ? <Whose sign={!rests && <StatusSign status={pane.status} background={pane.background} />} says={t[rests ? "used" : "uses"](agent ?? t.anAgent)} more={!rests && last ? t.act(last) : undefined}>{act(t.takeOver, "take")}</Whose>
+      : page.driven ? <Whose sign={!rests && <StatusSign status={pane.status} background={pane.background} />} says={t[rests ? "used" : "uses"](agent ?? t.anAgent)} more={!rests && last ? t.act(last) : undefined} isBad={last?.ends === "failed"}>{act(t.takeOver, "take")}</Whose>
       : <Whose says={t.nobodyUses} more={agent && t.goesOn(agent)}>{act(t.closePage, "close")}{act(t.useIt, "take")}</Whose>)}
     {/* where it was pressed, nothing happens before they have it: the button that gives it to them says so */}
     <div className={`relative flex min-h-0 flex-1 flex-col ${trails ? "mb-16" : ""}`}>

@@ -22,6 +22,8 @@ export const WAITS_MS = 380;
 const LOOKS_AT = 360;
 /** So often at most the words look whether their place is still empty. */
 const AGAIN_MS = 200;
+/** Of acts that come sooner one after another only the last is put in words, once it rests there. */
+const SOON_MS = 400;
 const GLASS = 88, RESTS_MS = 2_600, FAILED_MS = 6_000;
 
 class Over extends Error {}
@@ -42,6 +44,10 @@ export class Hand {
   readonly #moving = new Set<Animation>();
   #rests: ReturnType<typeof setTimeout> | undefined;
   #dot = 0;
+  /** What the agent has done by now, when the last of it came, and how long after the one before. */
+  #acts: readonly PageAct[] = [];
+  #came = -Infinity;
+  #gap = Infinity;
   #said = 0;
   /** Where the words stand now, and of which document. */
   #stands: { spot: Spot; document: string | undefined } | null = null;
@@ -61,11 +67,14 @@ export class Hand {
   /** What the agent has done by now. What was over before somebody came is not shown anew. */
   follows(acts: readonly PageAct[]): void {
     if (!this.#begun && acts.length) { this.#begun = true; this.#last = acts.filter(({ ends }) => ends).at(-1)?.n ?? this.#last; }
-    const last = acts.at(-1);
+    const last = acts.at(-1), now = performance.now();
+    this.#acts = acts;
     if (last && last.n < this.#last) this.#last = this.#failed = last.n;
     if (this.given.manner() === "off") { if (last) this.#last = last.n; return; }
     for (const act of acts) if (act.n > this.#last) {
       this.#last = act.n;
+      this.#gap = now - this.#came;
+      this.#came = now;
       if (act.moved) this.#clears();
       this.#queue.push(act);
       if (this.#isHere(act) && !act.moved && !this.#goes && /^(?:click|type)$/.test(act.kind ?? "") && this.given.manner() === "full") this.given.holds(new Promise((come) => { this.#arrived = come; }));
@@ -194,7 +203,8 @@ export class Hand {
       const all = (box ? [box] : seen ?? []).slice(0, 4).map((one) => this.#spot(one));
       for (const [i, spot] of all.entries()) {
         this.#frames(spot);
-        await Promise.all([this.#points(spot.x + Math.min(spot.width * .8, 160), spot.y + spot.height * .75), i ? undefined : this.#speaks(act, spot, all)]);
+        await this.#points(spot.x + Math.min(spot.width * .8, 160), spot.y + spot.height * .75);
+        if (!i) void this.#speaks(act, spot, all).catch(() => {});
         if (this.#queue.length) break;
         await this.#wait(this.given.manner() === "full" ? 150 : 60);
       }
@@ -204,9 +214,13 @@ export class Hand {
     if (!box) return this.#speaks(act, null);
     const spot = this.#spot(box);
     const { x, y } = tipIn(spot);
-    // what it said of the place before does not stay as it goes
-    if (this.#stands) this.#hush();
+    // what it said of the place before does not stay as it goes, nor comes yet
+    this.#hush();
     await this.#points(x, y);
+    // another page has come meanwhile, and has nothing of that
+    if (!this.#isHere(act)) { this.#steps(); this.#come(); return; }
+    // it is known by now that this one came to nothing: `#fails` says so
+    if (this.#acts.find(({ n }) => n === act.n)?.ends === "failed") { this.#come(); return; }
     if (kind === "click" || kind === "type") this.#presses(spot);
     // the press is not to wait for its words
     void this.#speaks(act, spot).catch(() => {});
@@ -224,7 +238,7 @@ export class Hand {
     const { across, down } = this.parts, from = this.#at ?? { x: this.#size().width * .9, y: this.#size().height * .95 }, far = Math.hypot(x - from.x, y - from.y), isNew = this.#at === null;
     const stand = (): void => { this.#at = { x, y }; across.style.transform = `translateX(${x}px)`; down.style.transform = `translateY(${y}px)`; };
     if (this.given.manner() !== "full") {
-      if (far > 1) await this.#fades(across, 0, 80);
+      if (far > 1 && this.#gap > SOON_MS) await this.#fades(across, 0, 80);
       stand();
       return this.#fades(across, 1);
     }
@@ -281,11 +295,13 @@ export class Hand {
     const { says, words } = this.parts, { width } = this.#size(), isFull = this.given.manner() === "full", said = ++this.#said, isSame = this.#spoke === act.n;
     this.#spoke = act.n;
     if (Number(getComputedStyle(says).opacity) > 0) await this.#fades(says, 0, 70);
-    if (!spot || !width || said !== this.#said) return;
+    const rests = act.ends === "failed" ? 0 : this.#came + SOON_MS - performance.now();
+    if (this.#gap < SOON_MS && rests > 0) await this.#wait(rests);
+    if (!spot || !width || said !== this.#said || (act.box && !this.#isHere(act))) return;
     words.textContent = this.given.says(act);
     says.dataset["failed"] = `${act.ends === "failed"}`;
     const { quiet, by } = this.#look(also);
-    const size = { width: Math.ceil(says.offsetWidth * by), height: Math.ceil(says.offsetHeight * by) }, tip = this.#at ?? tipIn(spot);
+    const size = { width: Math.ceil(says.offsetWidth * by), height: Math.ceil(says.offsetHeight * by) }, tip = act.box ? tipIn(spot) : this.#at ?? tipIn(spot);
     const around = { x: Math.min(spot.x, tip.x) * by, y: spot.y * by, width: Math.max(spot.width, tip.x + 38 - spot.x) * by, height: Math.max(spot.height, tip.y + 40 - spot.y) * by };
     const place = quiet.near(around, size, Math.ceil(6 * by), Math.max(quiet.width, quiet.height) * .5);
     if (!place) return;
@@ -294,7 +310,7 @@ export class Hand {
     Object.assign(says.style, { transform: stands, opacity: "1" });
     if (!isFull || isSame) return this.#move(says, [{ opacity: 0 }, { opacity: 1 }], 140);
     const drop = `translate(${tip.x - says.offsetWidth / 2}px, ${tip.y - says.offsetHeight / 2}px) scale(.18, .5)`;
-    void this.#move(words, [{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }], 300, "linear").catch(() => {});
-    await this.#move(says, [{ transform: drop, opacity: 0 }, { opacity: 1, offset: .3 }, { transform: stands, opacity: 1 }], 280, OVER);
+    void this.#move(words, [{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1, offset: .7 }, { opacity: 1 }], 280, "linear").catch(() => {});
+    await this.#move(says, [{ transform: drop, opacity: 0 }, { opacity: .5, offset: .3 }, { opacity: 1, offset: .6 }, { transform: stands, opacity: 1 }], 280, OVER);
   }
 }
