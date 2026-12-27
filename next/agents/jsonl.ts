@@ -390,7 +390,7 @@ export const newestOf = (record: string, end: number | undefined, wanted: (line:
 export const beside = (path: string): Promise<string> => reading(path, async (file, size) => { if (size > 1_000_000) throw new Error("This is too large"); return await file.readFile("utf8"); });
 
 /** `about`: what the first and the last lines of a file say of it. Without a title it is called by the first words of the person's. */
-export function jsonlRecords({ of, tell: told, place: placed = () => null, about = () => null, steers = false, copied, leans = () => false, choices = false }: {
+export function jsonlRecords({ of, tell: told, place: placed = () => null, about = () => null, steers = false, copied, leans, choices = false }: {
   of: Records["of"]; /** Its lines do not say of a message that it got in on the way of a turn. */ steers?: boolean; tell: (line: Json) => Told[]; place?: (line: Json) => Place | null;
   about?: (record: string, lines: readonly Json[]) => Promise<Named | null> | Named | null;
   /** By the first line of a record, whether another one is of a conversation that it was given a copy of, before its own lines. */
@@ -404,7 +404,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
   const tell = (line: Json): Told[] => { try { return told(line); } catch { return []; } };
   const place = (line: Json): Place | null => { try { return placed(line); } catch { return null; } };
   /** A line as it is kept: what it tells, as an agent writes much more in it. */
-  const taken: Take = ({ at, end, value }) => { const told = tell(value); return { at, end, value: { place: place(value), ...leans(told) ? { line: value } : { told } } }; };
+  const taken: Take = ({ at, end, value }) => { const told = tell(value); return { at, end, value: { place: place(value), ...leans?.(told) ? { line: value } : { told } } }; };
   const toldBy = ({ line, told }: Json): Told[] => line ? tell(line) : told, placeBy = (value: Json): Place | null => value["place"];
   /** A selection wins over the level used by a reply. On a delta, look also in the lines already
    * read before its cursor. A footer that caught up with a model switch may be the only change. */

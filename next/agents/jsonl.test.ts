@@ -56,6 +56,15 @@ it("shares a whole read and drops it when the transcript is replaced", async () 
   }
 });
 
+it("reuses a settled stable record on a later whole look", async () => {
+  const file = record(line(said("stable"))), handle = await open(file), files = Object.getPrototypeOf(handle) as { read: (...args: any[]) => Promise<unknown> }, spy = spyOn(files, "read"), clock = spyOn(Date, "now").mockReturnValue(Date.now() + 3_000);
+  try {
+    await records.read(file);
+    await records.read(file);
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally { clock.mockRestore(); spy.mockRestore(); await handle.close(); }
+});
+
 it("does not keep a rejected whole read or a same-sized rewrite", async () => {
   const file = record(line(said("first")));
   expect(words((await records.read(file))!.entries)).toEqual(["first"]);
