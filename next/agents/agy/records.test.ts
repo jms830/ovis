@@ -275,3 +275,14 @@ it("reads macOS presence locks from lsof -Fn, shares in-flight calls, keeps answ
     expect(await darwinLocks(42, false, list, () => now)).toBeNull();
   } finally { forgetPresenceCache(); }
 });
+
+it("ends a bare compact at its checkpoint, while an empty planner reply keeps working", async () => {
+  const compact = async (...lines: Json[]): Promise<boolean[]> => {
+    const file = join(folder, crypto.randomUUID());
+    writeFileSync(file, [{ type: "USER_INPUT", status: "DONE", content: "/compact" }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const work = await records.work!(file, true);
+    return [work.activity?.working === true, work.activity?.source === "checkpoint"];
+  };
+  expect(await compact({ type: "CHECKPOINT", status: "DONE", created_at: "2026-12-24T03:19:26Z" })).toEqual([false, true]);
+  expect(await compact({ type: "PLANNER_RESPONSE", status: "DONE", content: "" })).toEqual([true, false]);
+});

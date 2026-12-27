@@ -20,7 +20,7 @@ const MENDED_MS = 10_000;
 const MOST_LINES = 4, MOST_TEXT = 300;
 
 /** What a pane calls for: `mark` stays the same as long as it is the same thing, also when Ovis was started anew meanwhile. */
-interface Call { mark: string; /** `question`: somebody is waited for, by the `question` on its screen or in a page that its agent handed over. */ kind: "question" | "finished" | "failed"; pane: Pane; question?: Question; due: number; to: string[]; /** Those of them whose push service took it: only this outlives Ovis, for what was on its way ends with it. */ has: string[]; /** It worked long enough that somebody has gone away. */ long: boolean; /** The agent that gave it the work has finished too, which was told. */ told: boolean; /** It was there as its PC was first heard. */ first: boolean; /** Whom the earlier screens had told of it. */ passed: string[] }
+interface Call { mark: string; /** `question`: somebody is waited for, by the `question` on its screen or in a page that its agent handed over. */ kind: "question" | "finished" | "failed"; pane: Pane; question?: Question; due: number; to: string[]; /** Those of them whose push service took it: only this outlives Ovis, for what was on its way ends with it. */ has: string[]; /** It worked long enough that somebody has gone away. */ long: boolean; /** The agent that gave it the work has finished too, which was told. */ told: boolean; /** It was there as its PC was first heard. */ first: boolean; /** Whom the earlier screens had told of it. */ passed: string[]; pending: string[] }
 
 /** A PC whose panes may call: this one, whose `id` is null, or another one of its list. */
 export interface Source extends Omit<OtherPc, "id"> { id: string | null; listen(listener: (event: Event) => void): (() => void) | Promise<() => void> }
@@ -109,7 +109,7 @@ class Caller {
     const worked = kind === "finished" && began !== undefined ? now - began : 0, old = kind !== "question" && now < this.begun;
     const has = kind === "finished" && pane.continued ? this.#delivered.get(id) ?? [] : [];
     if (kind === "finished") this.#delivered.set(id, has);
-    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has, long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
+    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has, pending: [], long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
   }
 }
 
@@ -215,10 +215,12 @@ export class Alerts {
         const due = call.kind !== "finished" ? call.due : call.due - (call.pane.backgroundCount ? LONG_MS : device.wishes.finished === "always" ? LONG_MS - SHORT_MS : 0);
         // what was over before it subscribed is no news to it
         const { endpoint, since: joined } = device, asks = call.kind === "question";
-        if (call.to.includes(endpoint) || call.has.includes(endpoint) || call.passed.includes(endpoint) || !wants(device.wishes) || now < due || (!asks && due < joined)) continue;
+        if (call.to.includes(endpoint) || call.has.includes(endpoint) || call.pending.includes(endpoint) || call.passed.includes(endpoint) || !wants(device.wishes) || now < due || (!asks && due < joined)) continue;
         if (asks && (call.first || call.due - SHORT_MS < joined) && this.before?.told(endpoint, todays(call.pane), of.id)) { call.passed.push(endpoint); continue; }
         call.to.push(endpoint);
+        call.pending.push(endpoint);
         void this.push.send(endpoint, alertFor, call.kind !== "finished").then((taken) => {
+          call.pending = call.pending.filter((one) => one !== endpoint);
           if (taken) call.has.push(endpoint);
           if (taken && asks && caller.calls.get(call.pane.id) === call && this.#callers.get(of.id ?? "")?.caller === caller) this.#keep();
           if (taken && asks) this.before?.tell(endpoint, todays(call.pane), of.id);

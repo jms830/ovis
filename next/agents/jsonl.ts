@@ -42,7 +42,7 @@ export type Told =
   /** Its model is asked something, which may stand nowhere else in what is told: where the turn was over one begins. */
   | { type: "asked" }
   /** The agent reports the foreground turn separately from its background jobs. */
-  | { type: "activity"; working: boolean; at: number | null; count?: number; failed?: boolean; wake?: boolean; /** A lifecycle snapshot, or a reply that can end a turn only without such snapshots. */ source?: "lifecycle" | "waiting" | "reply" }
+  | { type: "activity"; working: boolean; at: number | null; count?: number; failed?: boolean; wake?: boolean; /** A lifecycle snapshot, or a reply that can end a turn only without such snapshots. */ source?: "lifecycle" | "waiting" | "reply" | "checkpoint" }
   /** That, or all of it, and how, where not well. */
   | { type: "ended"; background: string | null; at?: number | null; how?: Exclude<Task["state"], "runs"> | undefined; /** Only a timer that rang: one that comes back goes on. */ rang?: true }
   /** All of its plan. */

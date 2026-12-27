@@ -33,6 +33,7 @@ export class Work {
   /** Latest foreground report, and the person's last message even if it has scrolled out of the chat page. */
   activity?: Extract<Told, { type: "activity" }> & { prompt: number | null };
   #prompt: number | null = null;
+  #promptText = "";
   #lifecycle = false;
   #replyFailed = false;
   #plan = new Map<string, Step>();
@@ -53,8 +54,9 @@ export class Work {
   constructor(private begins: boolean, private readonly steers: boolean) { this.#over = begins; }
 
   take(item: Told): void {
-    if (item.type === "user" && !item.during) { this.#prompt = item.at; this.#replyFailed = false; }
+    if (item.type === "user" && !item.during) { this.#prompt = item.at; this.#promptText = item.text; this.#replyFailed = false; }
     if (item.type === "activity") {
+      if (item.source === "checkpoint" && this.#promptText !== "/compact") return;
       // A reply can precede an automatic retry by minutes. Once the program reports its own
       // lifecycle, only that report can end the run, with the outcome of the last attempt.
       if (item.source === "lifecycle" || item.source === "waiting") this.#lifecycle = true;

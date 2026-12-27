@@ -155,7 +155,7 @@ export class Rests {
     if (follows?.activity) {
       const next = await activity(this.runtime, this.chats, pane, follows, known.activity, known.mark);
       // A slow first look can finish after the initial list has already gone out.
-      if (known.old && !known.looked && next.shown.status === "done") next.shown.previous = true;
+      if (known.old && !known.looked && next.shown.status === "done" && next.shown.since !== undefined && next.shown.since < known.from) next.shown.previous = true;
       if (known.activity?.shown.since !== next.shown.since || known.activity?.shown.status !== next.shown.status) {
         known.told.clear();
         known.seen = false;

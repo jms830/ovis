@@ -128,8 +128,9 @@ export class News {
       if (asked && (first || news || question?.options.length !== 0)) this.#asked.add(asked);
       if (asked && (first || aloud || question?.options.length !== 0)) this.#said.add(asked);
       const tells = (news: boolean, told: Known["told"] | undefined): Known["told"] => rest && (first || told === undefined ? "failed" : news || pane.finish === "told" ? rest : told);
-      const carried = (was: boolean | undefined, sent: boolean): boolean => rest !== "done" ? !!was : !!((repeats && was) || (!asked && sent && !first && !pane.quiet && !silent));
-      known.set(pane.id, { busy, working, notified: carried(before?.notified, news), spoken: carried(before?.spoken, aloud), told: tells(news, before?.told), said: tells(aloud, before?.said) });
+      const carried = (was: boolean | undefined, sent: boolean, beforeTold: Known["told"] | undefined): boolean =>
+        rest !== "done" ? !!was : !!((repeats && was) || (beforeTold === rest && was) || (!asked && sent && !first && !pane.quiet && !silent));
+      known.set(pane.id, { busy, working, notified: carried(before?.notified, news && !old, before?.told), spoken: carried(before?.spoken, aloud && !old, before?.said), told: tells(news, before?.told), said: tells(aloud, before?.said) });
       if ((!news && !aloud) || first || pane.quiet || silent) continue;
       const key = asked ?? `${address}|${pane.id} ${rest} ${pane.since}`, shown = !document.hidden && `${address}|${pane.id}` === this.#looked;
       if (aloud && !old && !this.#sees({ key, address, pane, question })) this.say({ key, address, pane, question }, [workspacesOf(view).find(({ panes }) => panes.includes(pane.id))?.name, this.pcs.views().length > 1 && view.name].filter(Boolean).join(" · "));
