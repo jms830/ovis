@@ -347,7 +347,7 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
     }}>
       <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 pb-4 sheet:pb-5">
         <fieldset disabled={starting} className="flex min-w-0 flex-col gap-3.5 pt-0.5">
-          {link && <p className="rounded-md border border-hair-strong bg-raised px-3 py-2 text-sm wrap-anywhere" role="status">{[WORDS.fromLink, (link.left || (link.folder !== undefined && workspace?.folder !== undefined && link.folder !== workspace.folder)) && WORDS.linkLeft, closed && folder === link.folder && asks && WORDS.linkNoFolder, link.agent && picked === link.agent && agents !== null && agent !== picked && WORDS.linkNoAgent(link.agent)].filter(Boolean).join(" ")}</p>}
+          {link && <p className="rounded-md border border-hair-strong bg-raised px-3 py-2 text-sm wrap-anywhere" role="status">{[WORDS.fromLink, (link.left || (link.folder !== undefined && workspace?.folder !== undefined && link.folder !== workspace.folder) || /* its words stand nowhere */ (link.first !== undefined && agent !== null && !hears && writtenIn(begun)?.first !== undefined)) && WORDS.linkLeft, closed && folder === link.folder && asks && WORDS.linkNoFolder, link.agent && picked === link.agent && agents !== null && agent !== picked && WORDS.linkNoAgent(link.agent)].filter(Boolean).join(" ")}</p>}
           {children}
           {workspace && where}
           {!tree && !earlier && who}
