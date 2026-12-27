@@ -43,6 +43,8 @@ export class Pcs {
     this.#changed.add(changed);
     return () => { this.#changed.delete(changed); };
   };
+  /** For who draws them, and needs only how it stands by now. The others hear of each change, as of a turn that ended just before the next one began. */
+  readonly drawn = (changed: () => void): (() => void) => this.subscribe(together(changed));
   wake(anew = false): void { for (const connection of this.#connections.values()) connection.wake(anew); }
 
   /** Writes down what the PCs show, at once: a page put away may never come back. */
@@ -77,9 +79,8 @@ export class Pcs {
   #tell = (): void => {
     this.#views = null;
     this.#keeping ??= setTimeout(this.keepNow, KEEP_EVERY_MS);
-    this.#told();
+    for (const changed of this.#changed) changed();
   };
-  #told = together(() => { for (const changed of this.#changed) changed(); });
 
   /**
    * One that this device reaches by itself may stand behind another too: an address there opens it as well. The list shows
