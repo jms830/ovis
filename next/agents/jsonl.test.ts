@@ -95,6 +95,15 @@ it("returns no delta when a record was cut behind its cursor", async () => {
   expect(await records.read(file, { after: first.after })).toBeNull();
 });
 
+it("re-evaluates rows whose parser marks them dynamic", async () => {
+  let text = "first";
+  const dynamic = jsonlRecords({ of: () => Promise.resolve([]), leans: () => true, tell: () => [{ type: "text", at: null, text }] as Told[] });
+  const file = record(line(said("ignored")));
+  expect((await dynamic.read(file))!.entries[0]).toMatchObject({ text: "first" });
+  text = "other";
+  expect((await dynamic.read(file))!.entries[0]).toMatchObject({ text: "other" });
+});
+
 it("tells what herdr-core typed into an agent as notes, and leaves a person's words as they are", async () => {
   const { entries } = (await records.read(record(...[
     "<hc>t3m hub-repair exited (signal 1). Read: hc read t3m</hc>", '<hc from="t45 lead" reach="hc send t45 when done or stuck">\nReview x.rs\n</hc>', '<hc from="t7 review">The prompt was <hc>hello</hc></hc>',
