@@ -2862,6 +2862,42 @@ export const TERMINAL_WAYS: Ways = {
     deepEqual([pc.terminal("pay").typed, pc.terminal("new1").typed], ["", "ls -la"]);
   } },
 
+  "a line that was typed and shown is kept under Sent before, one that the terminal hid is in no store, and Clear leaves none": { async walk({ page, pc, open }) {
+    await chosen(page, { settings: { keyBarItems: [{ type: "panel", panel: "history" }] } });
+    const terminal = pc.terminal("pay"), sent = page.getByRole("button", { name: "Sent before" }), stored = (): Promise<string> => page.evaluate(() => [localStorage, sessionStorage].map((store) => JSON.stringify(Object.entries(store))).join());
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    await tap(canvas(page));
+    const line = async (words: string, echo: boolean): Promise<void> => {
+      await page.keyboard.type(words);
+      await until(() => terminal.typed.endsWith(words));
+      if (echo) { terminal.print(words); await shows(page, words); }
+      await page.keyboard.press("Enter");
+      await until(() => terminal.typed.endsWith(`${words}\r`));
+    };
+    // it asks in words that nobody takes for a question for a password
+    terminal.print("\r\nThe word of the day? ");
+    await shows(page, "of the day?");
+    await line("harbour-7", false);
+    terminal.print("\r\n$ ");
+    await line("git status", true);
+    await until(async () => (await stored()).includes("git status"));
+    ok(!(await stored()).includes("harbour-7"), "what the terminal hid is kept");
+    terminal.print("\r\n$ ");
+    await tap(sent);
+    terminal.typed = "";
+    await tap(page.getByRole("button", { name: "git status", exact: true }));
+    // it is there to be looked at first, and has run nothing
+    const written = page.getByRole("textbox", { name: "Input line" });
+    await until(async () => await written.inputValue() === "git status");
+    equal(terminal.typed, "");
+    await written.fill("");
+    await tap(sent);
+    await tap(page.getByRole("button", { name: "Clear", exact: true }));
+    await until(async () => !(await stored()).includes("git status"));
+  } },
+
   "with Ctrl held a Korean letter is its key, and a whole syllable is none": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay"), ctrl = page.getByRole("button", { name: "Ctrl", exact: true });
     terminal.print("$ ");
