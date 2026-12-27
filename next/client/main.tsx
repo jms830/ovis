@@ -6,7 +6,7 @@ import { alertsNow, alertTrouble, stayOn, TURNED } from "./alerts.ts";
 import { Beside } from "./beside.tsx";
 import { askAhead } from "./chat/ahead.ts";
 import { Drafts } from "./drafts.ts";
-import { cameAlone, drawn, go, isLeaving, led, onNavigate, removed } from "./go.ts";
+import { cameAlone, comesAlone, drawn, go, isLeaving, led, onNavigate, removed } from "./go.ts";
 import { Broke, Held, useBroken } from "./held.tsx";
 import { arrive, tellHere } from "./here.ts";
 import { takeKey } from "./key.ts";
@@ -320,12 +320,24 @@ const useDoor = later(() => import("./door.tsx"));
 /** Before all else stands the door of the PC that has served the page, while it does not let this device in: until it does, also where the line breaks meanwhile. */
 function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
   // that alone: a chat tells of itself many times a second
-  const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), [out, setOut] = useState(() => recall(OUT) !== null);
-  const shut = connection === "signed_out" || (out && connection !== "live"), part = useDoor(shut);
+  const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), open = connection === "live", [out, setOut] = useState(() => recall(OUT) !== null);
+  const shut = connection === "signed_out" || out, part = useDoor(shut);
   if (shut !== out) setOut(shut);
+  // the door did not come, and is not needed any more
+  if (out && open && !part) setOut(false);
   // what is kept here of the PC is not shown either at the next start, though the PC may be off then
-  useEffect(() => { if (connection === "signed_out") remember(OUT, "1"); else if (connection === "live") remember(OUT, null); }, [connection]);
-  return !shut ? children : part ? <part.Door wake={() => all.wake(true)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
+  useEffect(() => { if (connection === "signed_out") remember(OUT, "1"); else if (open) remember(OUT, null); }, [connection]);
+  useEffect(() => { if (shut) document.title = "Ovis"; }, [shut]);
+  useEffect(() => {
+    // the news of a PC goes on for whoever has signed out in another window: only a new start asks who this is
+    const told = ({ key, newValue }: StorageEvent): void => { if (key === OUT) { if (newValue === null) all.wake(true); else location.reload(); } };
+    // a token that is put behind the address of a page that stands loads nothing
+    const brought = (): void => { const key = takeKey(); if (key) void useDoor.get().then(({ enter }) => enter(key)).then(() => all.wake(true), (error: unknown) => { console.warn(error); }); };
+    window.addEventListener("storage", told);
+    window.addEventListener("hashchange", brought);
+    return () => { window.removeEventListener("storage", told); window.removeEventListener("hashchange", brought); };
+  }, [all]);
+  return !shut ? children : part ? <part.Door open={open} wake={() => all.wake(true)} enters={(asked) => { if (!asked) comesAlone(); setOut(false); }} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
 }
 
 /** What is only done where these screens and today's meet. It is here before it is needed: a PC that went back to an Ovis of before has it no more. */
@@ -381,7 +393,7 @@ async function start(): Promise<void> {
   const query = new URLSearchParams(location.search);
   drafts.follow(all.views());
 
-  let live = "", knownPcs: string | null = null, leaving = false, onIcon: number | undefined, taken: object | undefined;
+  let live = "", knownPcs: string | null = null, leaving = false, wasOut = false, onIcon: number | undefined, taken: object | undefined;
   all.subscribe(() => {
     const pcs = all.views(), own = ownOf(pcs);
     followPc(own);
@@ -397,7 +409,10 @@ async function start(): Promise<void> {
     if (known !== knownPcs) { knownPcs = known; outbox.know(known === null ? null : new Set(active)); }
     const now = pcs.filter(({ connection }) => connection === "live").map(({ address }) => `${address}|`).join();
     if (now !== live) { live = now; outbox.wake(); void first.then(fetchChat); }
-    const waiting = inNeed(pcs);
+    const waiting = own.connection === "signed_out" ? 0 : inNeed(pcs);
+    // the PC took no address for alerts from who was out
+    if (own.connection === "signed_out") wasOut = true;
+    else if (wasOut && own.connection === "live") { wasOut = false; void stayOn().catch(warn).then(ask); }
     if (SERVED && own.connection === "update" && !leaving) {
       leaving = true;
       // nothing more can be begun here, and what was typed into a terminal goes into its line

@@ -101,8 +101,20 @@ export const devicesAt = (): string => SERVED ? `${HOME}/settings/devices` : set
 /** Today's Ovis for one thing that only it asks, by a card of its own, and not from then on: another window opens as before. */
 export const visitAt = (): string => FIRST_HERE ? way.settings?.(backHere()) ?? `/?${new URLSearchParams({ [TODAY]: backHere() })}` : today();
 const backHere = (): string => (screenAt(location.href).slice(HOME.length) || "/") + location.search;
-/** Whoever sits here ended what let this device in: nothing of before stays, and the page begins at the door of its PC (door.tsx). */
-export const letOut = (): void => { if (SERVED) { remember(OUT, "1"); location.reload(); } else location.replace(visitAt()); };
+const LEFT = "ovis:next-left", WHILE_MS = 30_000;
+/**
+ * What let this device in is over: nothing of before stays, and the page begins at the door of its PC (door.tsx). Where nobody
+ * `pressed` for it, not again at once: something before the PC may let the news of it through alone, and it would begin without end.
+ */
+export function letOut(pressed: boolean): void {
+  if (!SERVED) return location.replace(visitAt());
+  try {
+    if (!pressed && Date.now() - Number(sessionStorage.getItem(LEFT)) < WHILE_MS) return;
+    sessionStorage.setItem(LEFT, String(Date.now()));
+  } catch { if (!pressed) return; }
+  remember(OUT, "1");
+  location.reload();
+}
 export const { drawsIn } = way;
 /** Somebody wants today's screens on this device from now on, and this one of them first. */
 export const leaveFor = (href: string): void => { remember(SCREENS, "today"); location.assign(href); };

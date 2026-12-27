@@ -101,6 +101,75 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     await see(page.locator(".pane"));
   } },
 
+  "whoever signs out in one window is out in the others too, and none of them keeps the name of a pane": { ...DESKTOP, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.dev.authVia = "token";
+    await open("/next/pane/count");
+    await until(async () => (await page.title()).includes("재고 세기"));
+    const other = await page.context().newPage();
+    await other.goto(new URL("/next/settings/devices", page.url()).href);
+    await other.getByText("More settings").click();
+    await other.getByRole("button", { name: "Sign out of this PC" }).click();
+    await other.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
+    // the PC does not end what a window had open, which would go on telling it
+    for (const at of [other, page]) { await see(door(at)); await until(async () => await at.title() === "Ovis"); }
+    equal(await page.locator(".pane, .list").count(), 0);
+    // one of them is let in, and with it the other
+    shows(pc, "123456");
+    await type(other, "123456");
+    await gone(door(other));
+    await see(page.locator(".pane"));
+    await other.close();
+  } },
+
+  "a token that is typed at the door goes nowhere else when another window lets the browser in meanwhile": { ...DESKTOP, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.dev.signedOut = true;
+    await open("/next/pane/count");
+    await page.getByText("Have an access token instead?").click();
+    await page.getByLabel("Access token").pressSequentially("half a to");
+    const other = await page.context().newPage();
+    shows(pc, "123456");
+    await other.goto(new URL("/next/pane/pay?pair=123456", page.url()).href);
+    await see(other.locator(".pane"));
+    const enters = page.getByRole("button", { name: "Open Ovis" });
+    await see(enters);
+    await page.keyboard.type("ken");
+    await page.keyboard.press("Enter");
+    deepEqual(pc.typed, []);
+    await enters.click();
+    await see(page.locator(".pane"));
+    equal(await page.locator(".composer [role=combobox]").inputValue(), "");
+    await other.close();
+  } },
+
+  "a token put behind the address of a page that stands is taken off it, and lets the browser in": { ...PHONE, async walk({ page, pc, open }) {
+    pc.dev.signedOut = true;
+    await open("/next/pane/count");
+    await see(door(page));
+    await page.evaluate((token) => { location.hash = `auth=${encodeURIComponent(token)}`; }, pc.dev.token);
+    await gone(door(page));
+    await see(page.locator(".pane"));
+    ok(page.url().endsWith("/next/pane/count"));
+  } },
+
+  "a link that is opened at the door leads to its own workspace, though its pane has another one's number by now": { ...PHONE, async walk({ page, pc, open }) {
+    pc.dev.signedOut = true;
+    await open("/next/pane/log?ws=refund");
+    await see(door(page));
+    shows(pc, "123456");
+    await page.getByRole("textbox", { name: "Pairing code" }).pressSequentially("123456");
+    await page.keyboard.press("Enter");
+    await until(() => page.url().endsWith("/next/pane/refund"));
+  } },
+
+  "a code that a browser cannot keep is said to have been in vain": { ...PHONE, async walk({ page, pc, open }) {
+    pc.dev.signedOut = true;
+    await page.route("**/api/devices/pair", (route) => route.fulfill({ status: 204 }));
+    await open("/next/pane/count?pair=123456");
+    await see(page.getByText("Could not confirm this browser is paired."));
+  } },
+
   "settings devices and account manage devices, pairing codes, PCs, relay, audit, and sign out": { ...DESKTOP, async walk({ page, pc, pcs, open }) {
     pc.gone("question:q1");
     // whoever came with the access token stays in as every device is revoked, and is out once signed out
