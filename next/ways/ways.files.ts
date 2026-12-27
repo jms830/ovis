@@ -16,11 +16,11 @@ const contents = async ({ page, pc, open }: Way): Promise<void> => {
   pc.files.set(`${SHOP}/note.md`, "# Alone\n\nWords.");
   await open("/next/pane/pay/file/plan.md");
   const button = page.getByRole("button", { name: "Contents" }), row = page.getByRole("menu").or(page.getByRole("dialog"));
+  await see(page.locator("article").getByRole("heading", { name: "Use <time> or not" }));
   await button.click();
   await see(row.getByText("The plan & more <name>", { exact: true }));
   equal(await row.getByText("Not one of them").count(), 0);
   // as the page has it: a tag that nothing closes stands there as it was written
-  await see(page.locator("article").getByRole("heading", { name: "Use <time> or not" }));
   await see(row.getByText("Use <time> or not", { exact: true }));
   await row.getByText("Part 90", { exact: true }).click();
   await until(async () => { const at = await top(page, "Part 90"); return at >= 0 && at < 60; });
