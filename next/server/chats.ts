@@ -239,6 +239,30 @@ export class Chats {
     return !!disputed || selected !== conversation || (current !== undefined && this.selection(pane) !== conversation);
   }
 
+  /** Two short turns can leave the same terminal and the same status. In a record proven by the
+   * program, remember where it ends before Enter. Only a new user entry there can confirm the send. */
+  async confirmation(pane: string, conversation: string, words: string): Promise<(() => Promise<boolean>) | undefined> {
+    const before = this.#known.get(pane);
+    if (!before?.record || before.pid === undefined || before.proven === undefined || this.selection(pane) !== conversation) return;
+    const { agent, pid, record } = before, records = agentOf(agent)?.records;
+    if (!records) return;
+    const still = (): boolean => {
+      const now = this.#known.get(pane);
+      return now?.proven !== undefined && now.pid === pid && now.agent === agent && now.record === record && this.selection(pane) === conversation;
+    };
+    if (!still()) return;
+    const last = (await records.read(record))?.entries.at(-1);
+    if (!last || !still()) return;
+    return async () => {
+      if (!still() || await this.hasLeft(pane, conversation) || !still()) return false;
+      const entries = (await records.read(record))?.entries ?? [];
+      const at = entries.findIndex((entry) => entry.id === last.id && entry.type === last.type);
+      if (at < 0 || !still() || await this.hasLeft(pane, conversation) || !still()) return false;
+      const users = entries.slice(at + 1).filter((entry) => entry.type === "user");
+      return users.length === 1 && users[0]!.text === words.trim();
+    };
+  }
+
   /** The model that its record says it runs, and which conversation that is; null where it is not certain that this is its own. */
   async recorded(pane: string): Promise<{ conversation: string; model: string | undefined } | null> {
     const { chat } = await this.find(pane, "", true);

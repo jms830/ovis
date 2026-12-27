@@ -10890,6 +10890,27 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
     })));
     equal(await page.evaluate(() => (window as unknown as { __chatScans: number }).__chatScans), 2);
   } },
+  "a long paste stopped before Enter comes back whole, but an uncertain submit is never offered for sending again": { async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.change("pay", { status: "idle" });
+    await open();
+    const text = Array.from({ length: 700 }, (_, i) => `word${i}`).join(" ") + " as text";
+    const field = box(page), send = page.getByRole("button", { name: "Send", exact: true });
+    pc.next = (request) => ({ request, result: "unclear", noEnter: true });
+    await field.fill(text);
+    await send.click();
+    await see(page.locator(".composer").getByText(/Typed, but nothing shows/));
+    equal(await field.inputValue(), text);
+    await page.reload();
+    await until(async () => await field.inputValue() === text);
+    equal(pc.typed.length, 0);
+    pc.next = (request) => ({ request, result: "unclear" });
+    await send.click();
+    await see(page.locator(".mine").getByText(/Typed, but nothing shows/));
+    equal(await field.inputValue(), "");
+    deepEqual([...pc.asked.values()], [1, 1]);
+  } },
+
   "a first message refused after a switch comes back to the box with the reason": { async walk({ page, pc, open }) {
     pc.agents = [{ ...pc.agents[0]!, first: true }];
     pc.next = (request) => ({ request, result: "refused", why: "conversation" });

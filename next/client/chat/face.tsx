@@ -13,6 +13,7 @@ import { later } from "../later.ts";
 import { isOn, linkTo, questionIn, workspacesOf } from "../pcs.ts";
 import type { FaceProps } from "../screens/pane.tsx";
 import { use, viewed } from "../used.ts";
+import { t as notices } from "../card-words.ts";
 import { t } from "./words.ts";
 import { look } from "../writing.ts";
 import { Aloud } from "./aloud.ts";
@@ -102,16 +103,21 @@ export function Chat({ pc, pane, outbox, drafts, front, behind, covered, offer }
   // into the box, with their files where they were sent from here, before what was begun since; and out of the chat, whose record does not have them
   const returned = (messages: Back): void => {
     const all = messages.map(({ request, text }): Draft => {
-      const { what, why } = outbox.items().find((item) => item.request === request) ?? {};
+      const { what, why, noEnter } = outbox.items().find((item) => item.request === request) ?? {};
       outbox.forget(request);
       if (why) setLacks(t.why[why]);
+      if (noEnter) setLacks(notices.messageUnclear);
       return what?.kind === "message" ? { text: what.text, files: what.files.map(({ file }) => file) } : { text, files: [] };
     });
     all.push(drafts.of(draftKey));
     drafts.put(draftKey, { text: all.map(({ text }) => text).filter(Boolean).join("\n"), files: all.flatMap(({ files }) => files) });
   };
-  // Keep a refused first message in the box, ahead of anything written since.
-  const [lacks, setLacks] = useState<string | null>(null), lost = sent.some((one) => one.what.kind === "message" && isOpen(one)) ? [] : sent.flatMap(({ request, what, state, why }) => what.kind === "message" && state === "refused" && (why === "not_installed" || why === "signed_out" || why === "linked" || (what.begun && (why === "conversation" || why === "no_agent"))) ? [{ request, text: what.text }] : []);
+  // Keep unsent words ahead of anything written since. An uncertain receipt after Enter is never a new draft.
+  const [lacks, setLacks] = useState<string | null>(null), lost = sent.some((one) => one.what.kind === "message" && isOpen(one)) ? [] : sent.flatMap(({ request, what, state, why, noEnter }) => {
+    if (what.kind !== "message") return [];
+    const refused = state === "refused" && (why === "not_installed" || why === "signed_out" || why === "linked" || why === "conversation" || (what.begun && why === "no_agent"));
+    return refused || (state === "unclear" && noEnter) ? [{ request, text: what.text }] : [];
+  });
   const opened = useOpened((pane.handed ?? pane.page) !== undefined);
   const last = question && answerTo(sent, address, question), taken = last?.state === "delivered" ? last.request : undefined;
   // one that was taken before the question came up: somebody has come back to it since
