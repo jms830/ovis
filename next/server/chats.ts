@@ -74,16 +74,20 @@ export class Chats {
     if (this.runtime.elsewhere) return { terminal, folder: running.folder, processes: running.processes, agent: agent ?? undefined, program: undefined, chat: null };
     if (!state || !records) return { terminal, folder: running.folder, processes: running.processes, agent: agent ?? undefined, program, chat: null };
     // what is known of the pane, and what its program tells, is of the conversation that is not on the screen then
-    const beside = agent.isBeside?.(terminal) === true, last = beside ? undefined : this.#known.get(pane);
-    const same = last?.agent === agent.id && last.pid === pid, known = same ? last.record : undefined;
-    // herdr says for seconds of an agent at work that it does not know what that does, and so it does of one at rest
-    const { mark, status, background } = state, busy = (status === "working" && !background) || status === "blocked" || (status === "unknown" && last?.pid === pid && last?.busy === true);
-    const here = { terminal, folder: running.folder, processes: running.processes, agent, program };
+    const beside = agent.isBeside?.(terminal) === true;
     // A live selection takes precedence even at rest, and before the cache. A
     // side chat is a different view of the same process and cannot use its id.
     // A reader that cannot inspect this process is missing evidence. Keep the
     // text fallback available. Readers return null only for a positive conflict.
-    const proof = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
+    const told = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
+    // Codex opens the record of a new conversation with its first words, and until then only that of the one before is open
+    const isNew = agent.id === "codex" && typeof told === "string" && agent.unsaid?.(terminal) != null, proof = isNew ? undefined : told;
+    if (isNew && (this.#known.get(pane)?.order ?? 0) < order) { this.#known.delete(pane); this.#pages.delete(pane); this.#still.delete(pane); }
+    const last = beside || isNew ? undefined : this.#known.get(pane);
+    const same = last?.agent === agent.id && last.pid === pid, known = same ? last.record : undefined;
+    // herdr says for seconds of an agent at work that it does not know what that does, and so it does of one at rest
+    const { mark, status, background } = state, busy = (status === "working" && !background) || status === "blocked" || (status === "unknown" && last?.pid === pid && last?.busy === true);
+    const here = { terminal, folder: running.folder, processes: running.processes, agent, program };
     const newest = (): boolean => (this.#known.get(pane)?.order ?? 0) < order;
     const now = { pid, agent: agent.id, mark, busy, at, order };
     const among = proof != null && typeof proof === "object" && "among" in proof ? proof.among : undefined;

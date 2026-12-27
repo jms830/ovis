@@ -45,6 +45,27 @@ it("knows a conversation that nobody has begun, also under what is left of anoth
   } finally { rmSync(home, { recursive: true, force: true }); delete process.env["CLAUDE_CONFIG_DIR"]; }
 });
 
+it("uses the lowest interactive Codex rollout when an older one remains open", async () => {
+  const codex = agentOf("codex")!, original = codex.records!, a = "/tmp/codex-old.jsonl", b = "/tmp/codex-new.jsonl";
+  const records = {
+    of: async () => [a, b], mark: async () => "1",
+    read: async (record: string) => ({ entries: [{ type: "text" as const, id: "1", at: null, text: record === a ? "old" : "new" }], shown: [record === a ? "old" : "new"], before: null, after: "2" }),
+  } as unknown as typeof original;
+  Object.assign(codex, { records });
+  try {
+    const runtime: Runtime = {
+      kind: "herdr", read: async () => { throw new Error("Only looks"); }, type: async () => {}, open: async () => { throw new Error("Only looks"); }, change: async () => { throw new Error("Only looks"); }, watched: async () => {}, seen: async () => {},
+      state: async () => ({ agent: "codex", status: "idle", mark: "1", since: 1 }),
+      history: async () => "old\nnew\n› Ask Codex to do anything",
+      running: async () => ({ folder: "/shop", processes: [], session: null, held: () => ({ among: [a, b] }) }),
+      screen: async () => "",
+    };
+    const found = await new Chats(runtime).find("p", "", true);
+    expect(found.disputed).not.toBe(true);
+    expect(found.chat?.record).toBe(b);
+  } finally { Object.assign(codex, { records: original }); }
+});
+
 it("stays with a pane's own conversation while words that begin like what was said in another one stand in its line, and once they are sent", async () => {
   const home = process.env["CLAUDE_CONFIG_DIR"] = mkdtempSync(join(tmpdir(), "chats-"));
   try {
