@@ -302,11 +302,13 @@ export const TERMINAL_WAYS: Ways = {
 
   ...Object.fromEntries((["a PC", "a phone"] as const).map((device) => [`on ${device} who read further up in a terminal reads on there after a look at another one`, { ...device === "a PC" && { size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 } }, async walk({ page, pc, pcs, open }) {
     pc.gone("question:q1");
+    // the title counts those that ask something: none does at first
+    pc.change("pay", { status: "working" });
     const mini = pcs.get("mini")!, terminal = mini.terminal("flag"), newest = page.getByRole("button", { name: "To the newest" });
     terminal.grid = { columns: 40, rows: 20 };
     terminal.print(`${Array.from({ length: 200 }, (_, i) => `line ${i + 1} of 200\r\n`).join("")}$ `);
     pc.terminal("pay").print("another one");
-    await open("/next/pc/mini/pane/flag/terminal");
+    await open("/pc/mini/pane/flag/terminal");
     await shows(page, "line 200 of 200");
     /** The first line that shows, once nothing glides any more. */
     const first = async (): Promise<number> => {
@@ -326,21 +328,21 @@ export const TERMINAL_WAYS: Ways = {
       else await until(async () => { await face(page).locator(".ghostty-text").evaluate((box) => { box.scrollTop -= 40 * box.querySelector(".ghostty-row")!.getBoundingClientRect().height; }); await Bun.sleep(100); return await newest.isVisible(); });
       await see(newest);
     };
-    const away = async (meanwhile = (): void => {}): Promise<void> => {
+    const away = async (meanwhile = async (): Promise<void> => {}): Promise<void> => {
       // as by a press on another one: the page is not loaded anew
       const goes = (path: string): Promise<void> => page.evaluate((path) => { const link = document.createElement("a"); link.href = path; document.querySelector("main")!.append(link); link.click(); link.remove(); }, path);
       const { opened } = terminal;
       await goes(TERMINAL);
       await shows(page, "another one");
-      meanwhile();
-      await goes("/next/pc/mini/pane/flag/terminal");
+      await meanwhile();
+      await goes("/pc/mini/pane/flag/terminal");
       await until(() => terminal.opened > opened);
       await until(async () => (await face(page).textContent())!.includes("of 200"));
     };
     await up();
     const read = await first();
     ok(read > 5 && read < 175, `it reads line ${read}`);
-    await away(() => terminal.print("and more\r\n".repeat(20)));
+    await away(async () => terminal.print("and more\r\n".repeat(20)));
     equal(await first(), read);
     ok(await newest.isVisible());
     // who has gone back to the newest line comes back to that
@@ -352,12 +354,19 @@ export const TERMINAL_WAYS: Ways = {
     // another run gives the same id to another pane
     await up();
     const desk = mini.entities.get("pc") as Pc;
-    await away(() => { mini.put({ ...desk, run: "second" }); });
+    /** The page has heard that the agent of the terminal asks something, and of all before that. */
+    const asks = async (): Promise<void> => { mini.change("flag", { status: "blocked" }); await until(async () => /^\(1\)/.test(await page.title())); };
+    await away(async () => {
+      mini.put({ ...desk, run: "second" });
+      await asks();
+      mini.change("flag", { status: "working" });
+      await until(async () => !/^\(1\)/.test(await page.title()));
+    });
     await shows(page, "and more");
     await gone(newest);
     // and so does who is asked something
     await up();
-    await away(() => { mini.change("flag", { status: "blocked" }); mini.put({ ...push("q9"), pane: "flag" }); });
+    await away(async () => { mini.put({ ...push("q9"), pane: "flag" }); await asks(); });
     await shows(page, "and more");
     await gone(newest);
   } } satisfies Ways[string]])),
