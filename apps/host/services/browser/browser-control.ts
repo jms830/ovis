@@ -191,6 +191,8 @@ export class BrowserControls {
   /** the server is stopping: a start that resumes after it opens no browser */
   private stopped = false;
   private readonly now: () => number;
+  /** So many things agents have done in all pages. */
+  private acted = 0;
   private readonly newKey: () => string;
   private readonly cdp: AgentCdpServer | null;
   private readonly unsubscribe: () => void;
@@ -326,7 +328,7 @@ export class BrowserControls {
   private keep(panelId: string, pane: Pick<Control, "agent" | "kind">, given: Partial<Control>): Control {
     const control: Control = {
       panelId, ...pane, fresh: false, keyHash: null, opened: null, listed: true, startedAt: this.now(), page: null, window: null, seen: CONTROL_VIEWPORT, holder: "agent", personUntil: 0, heldAt: this.changes + 1,
-      lastAction: null, unused: 0, called: false, lane: Promise.resolve(), sent: Promise.resolve(), turn: 0, inflight: null, acts: new PageActs(this.now, () => this.changed(panelId)), going: null, ended: false, release: undefined, cdp: new Map(), ...given,
+      lastAction: null, unused: 0, called: false, lane: Promise.resolve(), sent: Promise.resolve(), turn: 0, inflight: null, acts: new PageActs(this.now, () => this.changed(panelId), () => ++this.acted), going: null, ended: false, release: undefined, cdp: new Map(), ...given,
     };
     this.controls.set(panelId, control);
     this.looks ??= setInterval(() => this.look(), LOOK_MS).unref();

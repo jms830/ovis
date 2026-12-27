@@ -2,8 +2,8 @@ import { expect, it } from "bun:test";
 import { PageActs, siteOf } from "./page-acts.ts";
 
 function acts() {
-  let clock = 0, told = 0;
-  const all = new PageActs(() => clock, () => { told += 1; });
+  let clock = 0, told = 0, count = 0;
+  const all = new PageActs(() => clock, () => { told += 1; }, () => ++count);
   return { all, told: () => told, later: (ms: number): void => { clock += ms; } };
 }
 

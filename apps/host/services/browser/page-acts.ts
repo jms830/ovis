@@ -21,9 +21,9 @@ export interface GoingAct {
 
 export class PageActs {
   #all: readonly PageAct[] = [];
-  #count = 0;
 
-  constructor(private readonly now: () => number, private readonly changed: () => void) {}
+  /** `next`: the number of a new one, which no page's had before: by it whoever is told of them knows those of an earlier page. */
+  constructor(private readonly now: () => number, private readonly changed: () => void, private readonly next: () => number) {}
 
   /** The oldest first. Each is another object once more is known of it, and so is the list. */
   get all(): readonly PageAct[] { return this.#all; }
@@ -33,7 +33,7 @@ export class PageActs {
     if (letter && this.#writesOn()) return { knows: () => {}, ends: () => {} };
     let act: PageAct | undefined;
     const at = this.now(), is = (more: Partial<PageAct>): void => {
-      const before = act, next = act = { ...before ?? { n: ++this.#count, kind, at }, ...more };
+      const before = act, next = act = { ...before ?? { n: this.next(), kind, at }, ...more };
       this.#all = before ? this.#all.map((one) => one === before ? next : one) : [...this.#all.slice(1 - MOST_ACTS), next];
       this.changed();
     };

@@ -512,7 +512,10 @@ it("tells whoever uses the page what its agent does there, each thing once, and 
   expect(said(one)).toEqual([{ type: "act", act: click }, { type: "act", act: over }, { type: "act", act: next }]);
   expect(said(open(browsers, "c"))).toEqual([{ type: "acts", acts: [over, next] }]);
   expect(said(watches)).toEqual([]);
-  // another page has its own, and nothing of the one before stays
+  // its agent begins the same page anew, in one go: nothing of before stays
+  const anew = { n: 3, at: 12, kind: "navigate" } as const;
+  await is({ acts: [anew] });
+  expect(said(one).at(-1)).toEqual({ type: "acts", acts: [anew] });
   await is({ id: "two", acts: [] });
   expect(said(one).at(-1)).toEqual({ type: "acts", acts: [] });
 });

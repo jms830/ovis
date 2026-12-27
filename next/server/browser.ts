@@ -128,8 +128,8 @@ interface Viewer {
   /** What it was told last on this connection, and which picture. `waits`: how large those are that it has not said to have shown, and `seen` how many came before. */
   told: string;
   shown: Uint8Array | null;
-  /** What it was told that the agent of that page has done there. */
-  acts: { of?: string | undefined; all: readonly PageAct[] };
+  /** What it was told that the agent has done there; undefined before the first word of that. */
+  acts?: readonly PageAct[] | undefined;
   waits: number[];
   seen: number;
   /** What it has begun in the page and not ended, each by its name (`nameOf`), and in which window: the buttons and the keys that are down, and the word that an input method writes. */
@@ -180,7 +180,7 @@ export class Browsers {
         mine = wire;
         if (before) this.#letGo(before);
         // it takes the place that it had, with what it has begun there, and is told all of it anew
-        const viewer: Viewer = { pane, wire, uses, room, told: "", shown: null, acts: { all: [] }, waits: [], seen: 0, begun: before?.begun ?? new Map() };
+        const viewer: Viewer = { pane, wire, uses, room, told: "", shown: null, waits: [], seen: 0, begun: before?.begun ?? new Map() };
         this.#viewers.set(key, viewer);
         clearTimeout(before?.leaving);
         before?.wire?.close(DONE);
@@ -320,11 +320,13 @@ export class Browsers {
   }
 
   #acts(viewer: Viewer, beside: Beside | null): void {
-    const { of, all: known } = viewer.acts, all = beside?.acts ?? [], same = of === beside?.id, tell = (word: BrowserWord): void => { viewer.wire!.send(JSON.stringify(word)); };
-    if (same && all === known) return;
-    viewer.acts = { of: beside?.id, all };
-    if (same) for (const act of all) { if (!known.includes(act)) tell({ type: "act", act }); }
-    else if (all.length || known.length) tell({ type: "acts", acts: [...all] });
+    const known = viewer.acts, all = beside?.acts ?? [], tell = (word: BrowserWord): void => { viewer.wire!.send(JSON.stringify(word)); };
+    if (all === known) return;
+    viewer.acts = all;
+    // no two pages have a number in common, nor has one that its agent began anew
+    const goesOn = known && (known.length === 0 || all.some(({ n }) => known.some((one) => one.n === n)));
+    if (goesOn) for (const act of all) { if (!known.includes(act)) tell({ type: "act", act }); }
+    else if (all.length || known?.length) tell({ type: "acts", acts: [...all] });
   }
 
   /** Tells it what it does not know yet of the page, or with `again` what it knows. */

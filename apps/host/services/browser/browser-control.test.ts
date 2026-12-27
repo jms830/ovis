@@ -1807,6 +1807,15 @@ describe("whoever is shown the page", () => {
     }
   }));
 
+  it("hears of a page that its agent begins anew by other numbers", () => withTempDir("ovis-control-", async (dir) => {
+    const { controls, panelId } = await setup(dir, pages().open);
+    await controls.start(panelId, "w1:p1");
+    const [before] = controls.beside("w1:p1")!.acts;
+    await controls.start(panelId, "w1:p1");
+    const now = controls.beside("w1:p1")!.acts;
+    expect([now.length, now[0]!.n > before!.n]).toEqual([1, true]);
+  }));
+
   it("hears that a person cut it short as they took the page, and nothing of it after that", () => withTempDir("ovis-control-", async (dir) => {
     const fake = pages(), { controls, panelId } = await setup(dir, finds(fake, { x: 40, y: 60, name: "Go", facts: FACTS }));
     const { key } = await controls.start(panelId, "w1:p1"), press = fake.hold("click"), clicked = controls.act(panelId, key, { kind: "click", selector: "#go" });
