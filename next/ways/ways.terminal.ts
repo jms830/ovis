@@ -540,6 +540,12 @@ export const TERMINAL_WAYS: Ways = {
     const terminal = pc.terminal("pay"), now = page.getByRole("button", { name: "Type it now" }), drop = page.getByRole("button", { name: "Drop" }), place = page.locator("[data-notice]:not(:empty)");
     const head = page.locator("header").filter({ has: page.locator("[data-notice]") }).first(), rest = head.getByRole("button").last();
     terminal.print("\x1b[?25l$ ");
+    // what has just come, or is uncovered, takes no press for a moment
+    await page.addInitScript(() => {
+      const come: string[] = (window as unknown as { come: string[] }).come = [];
+      addEventListener("animationstart", ({ target }) => { if ((target as Element).closest("[data-notice]") && getComputedStyle(target as Element).pointerEvents === "none") come.push((target as Element).textContent!); }, true);
+    });
+    const come = (): Promise<string[]> => page.evaluate(() => (window as unknown as { come: string[] }).come.splice(0));
     await open(TERMINAL);
     await shows(page, "$");
     await tap(canvas(page));
@@ -581,19 +587,31 @@ export const TERMINAL_WAYS: Ways = {
     await until(() => terminal.opened > opened);
     await see(now);
     await fits(now, drop);
+    deepEqual(await come(), ["Type it now", "Drop"]);
     await see(place.getByText("Input held", { exact: true }));
     if (device !== "a tablet") {
+      const whole = room!;
       room = null;
       await keyboard(page, true);
       await until(async () => (await canvas(page).boundingBox())!.height < height - 300);
       room = await canvas(page).boundingBox();
       await fits(now, drop);
       await keyboard(page, false);
-      await until(async () => (await canvas(page).boundingBox())!.height > room!.height);
+      await until(async () => (await canvas(page).boundingBox())!.height === whole.height);
+      room = whole;
     }
     ok(!terminal.typed.includes("\r"));
+    // another note waits under this one
+    pc.change("pay", { status: "blocked", handed: { at: 1, reason: "Sign in" } });
+    await until(async () => await place.locator("button").count() === 3);
+    await come();
     await tap(now);
     await until(() => terminal.typed.includes("\r"));
+    const dismiss = place.getByRole("button", { name: "Dismiss" });
+    await fits(dismiss);
+    deepEqual(await come(), ["Dismiss"]);
+    await tap(dismiss);
+    pc.change("pay", { status: "working", handed: undefined });
     await calm();
     // and nothing of the kind stands over the chat, nor in its head
     terminal.quiet = true;
