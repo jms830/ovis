@@ -1744,6 +1744,27 @@ export const TERMINAL_WAYS: Ways = {
     equal(terminal.typed, "pasted");
   } },
 
+  "a tap beside the cursor reaches a program on the cell that was tapped, and the keyboard comes": { async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const terminal = pc.terminal("pay");
+    terminal.grid = { columns: 40, rows: 20 };
+    terminal.print(`${MOUSE}\x1b[?25h${Array.from({ length: 20 }, (_, row) => `\x1b[${row + 1};1H${String.fromCharCode(65 + row).repeat(12)}`).join("")}\x1b[10;5H`);
+    await open(TERMINAL);
+    await shows(page, "J".repeat(12));
+    const [, top] = await drawnAt(page, "I".repeat(12)), [, below] = await drawnAt(page, "J".repeat(12)), high = below - top;
+    // over it, under it and beside it, also close to the edge of a row
+    for (const [row, by] of [[9, 0], [9, high * .4], [11, high * 2 - high * .4], [11, high * 2], [10, high]] as const) for (const column of [7, 5]) {
+      const { x, width } = (await page.locator(".pane-canvas .xterm-screen").boundingBox())!;
+      terminal.typed = "";
+      await page.touchscreen.tap(x + (column - .5) * width / 40, top + by);
+      await until(() => /\p{Cc}\[<0;\d+;\d+m/u.test(terminal.typed));
+      equal(/\p{Cc}\[<0;(\d+;\d+)M/u.exec(terminal.typed)![1], `${column};${row}`);
+      ok(await typing(page));
+      // the second of two within half a second marks a word
+      await Bun.sleep(600);
+    }
+  } },
+
   "two taps paste where somebody chose that, and what the keys and the field were used for is counted": { async walk({ page, pc, open }) {
     await chosen(page, { "terminal-double-tap-paste": true, "terminal-attach-button": true, "settings": { keyBarItems: [{ type: "text", text: "ls", enter: true }, { type: "control", control: "attach" }] } });
     const terminal = pc.terminal("pay"), used = (): string[] => pc.told.flatMap(({ used }) => used ?? []);

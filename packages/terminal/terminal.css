@@ -160,6 +160,11 @@
   resize: none;
 }
 
+/* A browser moves a tap to the nearest thing one can type in, and this stands on the cursor. The terminal focuses it itself. */
+@media (pointer: coarse) {
+  .pane-terminal .xterm .xterm-helper-textarea { pointer-events: none; }
+}
+
 .pane-terminal .xterm .composition-view {
   position: absolute;
   display: none;
