@@ -184,7 +184,7 @@ export const NEW_WAYS: Ways = {
     equal(await name.inputValue(), "Fix the nightly backup");
     equal(begun(), before);
     // an agent that takes no first message: the words of the link are not dropped in silence
-    pc.agents = pc.agents.map((one) => ({ ...one, first: false }));
+    pc.agents = pc.agents.map(({ id, name }) => ({ id, name }));
     await open("/next/new?agent=codex&first=Look");
     await see(told.filter({ hasText: "was left out" }));
     // a folder that is not there, an agent that is not, and a folder of another host
