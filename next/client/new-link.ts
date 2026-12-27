@@ -12,12 +12,14 @@ const isFolder = (path: string): boolean => path.length <= FOLDER && path.search
 /** What stands behind the `?` of this address of new work; null where nothing does. */
 export function linkedIn(href: string): Linked | null {
   const { search, hash } = new URL(href), behind = HOME.includes("#") ? hash.slice(hash.indexOf("?") + 1 || hash.length) : search, query = new URLSearchParams(behind);
-  if (!["cwd", "name", "agent", "first"].some((name) => query.has(name))) return null;
+  const names = ["cwd", "name", "agent", "first"].filter((name) => query.has(name));
+  if (names.length === 0) return null;
   const said = (name: string): string => query.get(name)?.trim() ?? "", folder = said("cwd"), agent = said("agent"), plain = (text: string): string => text.replace(HIDDEN, "");
   const name = plain(said("name")).replace(/\p{Cc}+/gu, " ").trim(), first = plain(said("first").replace(/\r\n?/g, "\n")).replace(/[^\P{Cc}\n\t]/gu, "").trim(), knows = query.has("agent") && /^(?:[a-z0-9][a-z0-9._-]{0,39})?$/.test(agent);
   return {
     ...isFolder(folder) && { folder }, ...name && { name: name.slice(0, NAME) }, ...first && first.length <= MOST && { first }, ...knows && { agent: agent === "shell" ? "" : agent },
-    left: (folder !== "" && !isFolder(folder)) || name.length > NAME || first.length > MOST || (query.has("agent") && !knows),
+    // of a name that stands there twice the first one counts
+    left: names.some((name) => query.getAll(name).length > 1) || (folder !== "" && !isFolder(folder)) || name.length > NAME || first.length > MOST || (query.has("agent") && !knows),
   };
 }
 

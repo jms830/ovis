@@ -107,7 +107,7 @@ let forPane: boolean | null = "location" in globalThis && asked(location).has("p
 
 /** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (next/client/new-link.ts). A tab of no workspace is one of its own. null for another kind of thing. */
 export function newWork(want: URLSearchParams): string | null {
-  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.has(name) ? [[name, want.get(name)!]] : [])).toString();
+  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
   return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
 }
 

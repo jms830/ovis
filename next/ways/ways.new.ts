@@ -167,7 +167,7 @@ export const NEW_WAYS: Ways = {
     await name.fill("shelf");
     await page.keyboard.press("Escape");
     await gone(popup);
-    const before = begun();
+    let before = begun();
     pc.agents = pc.agents.map((one) => ({ ...one, first: true }));
     await open("/next/new?cwd=%2Fhome%2Fme%2Fshop&name=Fix+backup&agent=codex&first=Look+at+the+backup");
     await see(told.filter({ hasText: "Filled in by a link." }));
@@ -177,12 +177,16 @@ export const NEW_WAYS: Ways = {
     await name.press("Enter");
     await see(popup);
     equal(begun(), before);
-    // it is the person's from then on, also after the page was loaded again
+    // it is the person's from then on, also after the page was loaded again, and then Enter begins it
     await name.fill("Fix the nightly backup");
     await page.reload();
     await see(popup);
     equal(await name.inputValue(), "Fix the nightly backup");
     equal(begun(), before);
+    await name.fill("Fix it tonight");
+    await name.press("Enter");
+    await until(() => begun() === before + 1);
+    before = begun();
     // an agent that takes no first message: the words of the link are not dropped in silence
     pc.agents = pc.agents.map(({ id, name }) => ({ id, name }));
     await open("/next/new?agent=codex&first=Look");

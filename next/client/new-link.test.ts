@@ -14,6 +14,7 @@ it("takes from a link what a person could have typed, and says that it left some
   expect(says({ name: "x".repeat(300) })).toEqual({ name: "x".repeat(80), left: true });
   expect(says({ first: "x".repeat(1_000_000) })).toEqual({ left: true });
   expect([says({}), says({ settings: "usage" })]).toEqual([null, null]);
+  expect(linkedIn("https://pc.example/next/new?name=One&name=Two")).toEqual({ name: "One", left: true });
 });
 
 it("takes no folder of another host, however it is written, nor one from nowhere", () => {

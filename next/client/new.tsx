@@ -107,12 +107,12 @@ export function NewWork({ open, ...props }: ScreenProps & { open: boolean }) {
   );
 }
 
-/** The links that stand in a form by now: whoever chooses another PC and comes back has what they made of it. */
-const stood = new WeakSet<Linked>();
+/** The links that stand in a form by now, as whoever chooses another PC and comes back has what they made of it; and the worktree that was planned there before, which is theirs again once they put the link away. */
+const stood = new WeakMap<Linked, { before: Tree | null }>();
 /** Has the form say what the link says. Who is to do it stands with what was chosen, where "" is a plain terminal. */
 function fills(form: string, link: Linked, asks: boolean): void {
   if (stood.has(link)) return;
-  stood.add(link);
+  stood.set(link, { before: draftOf(form) ?? null });
   const { folder, name, first, agent } = link;
   fillIn(form, { ...folder && asks && { folder }, ...name && { name }, ...first && { first } });
   if (agent !== undefined) keepDraft(form, { ...draftOf(form) ?? newTree(), agent });
@@ -250,8 +250,8 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   const asks = git === null && workspace?.folder === undefined && !(workspace && tree), unmade = asks && naming !== null && naming.name.trim() !== "";
   /** The folder of the link does not open here. */
   const [closed, setClosed] = useState(false), pressedStart = useRef(false);
-  /** Nobody has done anything in a form that was opened by its address, and not from these screens (`go`). */
-  const untouched = useRef((history.state as { from?: string } | null)?.from === undefined);
+  /** Nobody has written anything in a form that a link filled in, or that was opened by its address and not from these screens (`go`). */
+  const untouched = useRef(link !== null || (history.state as { from?: string } | null)?.from === undefined);
   useEffect(() => {
     if (!link?.folder || !asks || pc.connection !== "live") return;
     const stop = new AbortController();
@@ -338,8 +338,8 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   return (
     <form className="flex min-h-0 flex-auto flex-col" onInput={() => { untouched.current = false; }} onSubmit={(event) => {
       event.preventDefault();
-      // an Enter may have been meant for the page that the link was on: what a link filled in begins with a press on the button alone, and a form that it only opened once somebody has written in it
-      if ((link || untouched.current) && !pressedStart.current) return;
+      // an Enter may have been meant for the page that the link was on: until somebody has written here, only a press on the button begins what a link has opened
+      if (untouched.current && !pressedStart.current) return;
       pressedStart.current = false;
       // one that is there is opened from its row, and not with Enter in the field of the folder
       if (tree === "open" || (tree && !from)) return;
@@ -401,7 +401,7 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
       </fieldset>
       <p className="flex-none px-5 pb-3 text-sm text-dim empty:hidden" role="status">{starting ? tree ? treeWords[tree === "make" ? "creating" : "opening"] : state.step ?? WORDS.starting : failed || unsure ? <span className="text-blocked">{failed ?? WORDS.maybeStarted}</span> : !isOn(pc) ? t.connection[pc.connection] : unmade ? WORDS.nameFirst : tree && !from ? treeWords.notNow : before && WORDS.startedBefore}</p>
       <footer className="flex flex-none justify-end gap-2 border-t border-hair bg-well px-5 py-3">
-        <button type="button" className={`${BUTTON} hover:bg-hover`} disabled={starting} onClick={() => { throwAway(begun); keepDraft(begun, null); keepChosen(place, null); closeOver(); }}>{t.cancel}</button>
+        <button type="button" className={`${BUTTON} hover:bg-hover`} disabled={starting} onClick={() => { throwAway(begun); keepDraft(begun, link && stood.get(link)?.before || null); keepChosen(place, null); closeOver(); }}>{t.cancel}</button>
         {tree !== "open" && (!earlier || maybe) && <button type="submit" onClick={({ detail, currentTarget }) => { pressedStart.current = detail > 0 || document.activeElement === currentTarget; }} className={`${BUTTON} min-w-22 bg-primary text-on-primary`} disabled={starting || !live || long || /* its settings are not known yet */ own.connection === "connecting" || unmade || (!folder && asks) || (git !== null && !at.found) || agent === null || (tree === "make" && !(from && planned.branch.trim()))}>{maybe ? WORDS.startAnyway : tree ? treeWords.create : at.found && !at.found.existing ? gitWords.start : WORDS.start}</button>}
       </footer>
     </form>

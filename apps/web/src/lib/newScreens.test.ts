@@ -58,7 +58,7 @@ it("opens the corresponding settings page, including its old names, and an empty
   expect(shows("/?new=workspace&machine=home")).toBe("/next/pc/home/new");
   // what a link says goes with it, also one that the earlier form wrote while a pane stood under it
   expect(shows("/?new=workspace&cwd=%2Fsrv%2Fa+b&name=Fix&agent=codex&machine=home")).toBe("/next/pc/home/new?cwd=%2Fsrv%2Fa+b&name=Fix&agent=codex");
-  expect(["/?ws=w2-shop&pane=w2%3Ap1&new=tab&agent=shell", "/?pane=w2%3Ap1&new=tab", "/?new=tab"].map(shows)).toEqual(["/next/new/w2-shop?agent=shell", "/next/new/w2", "/next/new"]);
+  expect(["/?ws=w2-shop&pane=w2%3Ap1&new=tab&agent=shell", "/?pane=w2%3Ap1&new=tab", "/?new=tab", "/?new=workspace&name=a&name=b"].map(shows)).toEqual(["/next/new/w2-shop?agent=shell", "/next/new/w2", "/next/new", "/next/new?name=a&name=b"]);
   stand("sessionStorage", { getItem: (key: string) => key === "ovis:new-session-draft:\nlocal\nworkspace" ? "draft" : null });
   expect(shows("/?new=workspace")).toBeNull();
 });
