@@ -167,7 +167,7 @@ export const NEW_WAYS: Ways = {
     await name.fill("shelf");
     await page.keyboard.press("Escape");
     await gone(popup);
-    let before = begun();
+    const before = begun();
     pc.agents = pc.agents.map((one) => ({ ...one, first: true }));
     await open("/new?cwd=%2Fhome%2Fme%2Fshop&name=Fix+backup&agent=codex&first=Look+at+the+backup");
     await see(told.filter({ hasText: "Filled in by a link." }));
@@ -194,7 +194,10 @@ export const NEW_WAYS: Ways = {
     await picks(page, "Codex");
     await name.press("Enter");
     await until(() => begun() === before + 2);
-    before = begun();
+  } },
+  "a link for new work says what does not fit this PC, and hides nothing that somebody had written": { ...PC, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const popup = page.getByRole("dialog", { name: /^New workspace/ }), name = field(page, "Optional workspace label"), folder = field(page, "Directory"), told = popup.getByRole("status"), begun = (): number => pc.layouts.length, before = begun();
     // an agent that takes no first message: the words of the link are not dropped in silence
     pc.agents = pc.agents.map(({ id, name }) => ({ id, name }));
     await open("/new?agent=codex&first=Look");
