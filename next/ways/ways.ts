@@ -10702,19 +10702,20 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
     let offline = false;
     pc.fetch = async (request, path, query, behind) => offline && path.endsWith("/chat") ? new Response("offline", { status: 503 }) : fetch(request, path, query, behind);
     const log = page.getByRole("log"), mark = log.getByText(/^Turn 20\./);
-    const scrollUp = async (): Promise<void> => {
+    // it is written with each page that comes in above, and the last of those has all of the chat
+    const scrollUp = async (all: number): Promise<void> => {
       await until(async () => {
         await log.evaluate((el) => { el.scrollBy(0, -el.scrollHeight); });
         return await mark.count() > 0;
       });
       await mark.evaluate((el) => el.scrollIntoView());
       await until(() => inView(mark));
-      await until(async () => (await keptOf(page, "chat:|pay|left")).length >= 100);
+      await until(async () => (await keptOf(page, "chat:|pay|left")).length === all);
     };
     await open();
     await see(log.getByText(/^Turn 119\./));
     // 1. return via "New below" button after scrolled-up reads
-    await scrollUp();
+    await scrollUp(120);
     const putsBeforeButton = await page.evaluate(() => (window as unknown as { __chatPuts: number }).__chatPuts);
     for (let i = 0; i < 5; i += 1) pc.say("pay", { type: "text", id: `btn-${i}`, at: Date.now() + i, text: `Button ${i}.` });
     await until(async () => await log.getByText("Button 4.").count() === 1);
@@ -10729,7 +10730,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
     offline = false;
     await page.reload();
     await see(log.getByText("Button 4."));
-    await scrollUp();
+    await scrollUp(125);
     const putsBeforeManual = await page.evaluate(() => (window as unknown as { __chatPuts: number }).__chatPuts);
     for (let i = 0; i < 5; i += 1) pc.say("pay", { type: "text", id: `man-${i}`, at: Date.now() + 100 + i, text: `Manual ${i}.` });
     await until(async () => await log.getByText("Manual 4.").count() === 1);
