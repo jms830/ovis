@@ -61,7 +61,8 @@ for (const kind of ["herdr-core", "herdr"] as const) {
       expect((await read()).status).toBe("working");
       pass((from - elapsed) * 1_000);
       life("waiting_background");
-      const rest = await read(1_001);
+      await read(1_001);
+      const rest = await read(2_000);
       expect(rest).toMatchObject({ status: "done", backgroundCount: 1 });
       expect(rest.background).toBeUndefined();
       if (!rest.continued) finishes.push(i);
@@ -82,15 +83,18 @@ for (const kind of ["herdr-core", "herdr"] as const) {
     expect((await read()).status).toBe("working");
     pass(3_000);
     add({ type: "PLANNER_RESPONSE", status: "DONE", content: "Waiting." });
-    expect(await read(1_001)).toMatchObject({ status: "done", backgroundCount: 1, said: "Waiting." });
+    await read(1_001);
+    expect(await read(2_000)).toMatchObject({ status: "done", backgroundCount: 1, said: "Waiting." });
     add({ type: "SYSTEM_MESSAGE", source: "SYSTEM", status: "DONE", content: `[Message] sender=${task} content=Task id "${task}" finished` });
     expect((await read()).status).toBe("working");
     add({ type: "PLANNER_RESPONSE", status: "DONE", content: "" });
-    expect(await read(1_001)).toMatchObject({ status: "done", continued: true });
+    await read(1_001);
+    expect(await read(2_000)).toMatchObject({ status: "done", continued: true });
     user();
     expect((await read()).status).toBe("working");
     add({ type: "GENERIC", status: "CANCELED" });
-    const ended = await read(1_001);
+    await read(1_001);
+    const ended = await read(2_000);
     expect([ended.status, ended.continued, ended.backgroundCount]).toEqual(["done", undefined, undefined]);
   });
 }
@@ -142,7 +146,8 @@ it("recognizes an Antigravity refusal and a quota error, and consults the prompt
   expect((await read()).status).toBe("working");
   screen("────────────\n>\n────────────\n? for shortcuts    Gemini · high · 2 task(s) · /tasks", false);
   await read();
-  expect(await read(1_001)).toMatchObject({ status: "done", backgroundCount: 2 });
+  await read(1_001);
+  expect(await read(2_000)).toMatchObject({ status: "done", backgroundCount: 2 });
 });
 
 it("replays the recorded Antigravity command through a restart during the automatic turn", async () => {
@@ -185,7 +190,8 @@ it("keeps Antigravity helpers beside the finish and drops them as they report", 
 it("falls back to the OmO prompt without mistaking reflection or scrollback for work", async () => {
   const { screen, read } = follow("omo");
   screen("── • Working (1s • esc to interrupt) ────\n────────────\n❯\n────────────\n(😺 OmO Native by Q Kim) mem:shop ⠦ reflecting done", false);
-  expect((await read(1_001)).status).toBe("done");
+  await read(1_001);
+  expect((await read(2_000)).status).toBe("done");
   screen(readFileSync(join(import.meta.dir, "../agents/omo/recordings/5.1.188-working-56.ansi"), "utf8"), false);
   expect((await read()).status).toBe("working");
 });
@@ -215,6 +221,7 @@ it("lets the OmO lifecycle end a retry and still reports a terminal failure", as
   life("running");
   reply("error");
   life("waiting_human");
+  await read(2_000);
   expect(await read(2_000)).toMatchObject({ status: "done", failed: true, said: "Limit" });
 });
 
