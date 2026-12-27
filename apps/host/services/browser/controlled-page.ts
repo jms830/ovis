@@ -607,7 +607,8 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: Pa
     async runs() {
       const run = (): Promise<unknown> => call("Runtime.runIfWaitingForDebugger");
       if (waits.length > 0) {
-        // Chrome answers nobody in a window apart before its page has come, which may ask something at once: it goes there, and stands still before its first script
+        // Chrome answers nobody in a window apart before its page has come, which may ask something at once: it goes there, and stands still before its first
+        // script. That is surely so where the page opened it. One that a press with Ctrl opens Chrome does not hold, though it says so: now and then its script is first
         if (apart) {
           const comes = run();
           ask("Page.waitForDebugger");
