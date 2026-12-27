@@ -299,10 +299,11 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
   }
   // A trailing backslash can continue a line. Then the original text is the control.
   const expected = item.pasted ? item.text : controls.get(item.text) ?? item.text;
-  if (item.state === "approval") {
-    // the box takes the answer from the moment its question is there
-    await until(asks, "the chat shows the question", 15_000);
-  }
+  // the box takes the answer from the moment its question is there
+  if (item.state === "approval") await until(asks, "the chat shows the question", 15_000);
+  if (item.state === "after-reply") await until(async () => await page.getByRole("button", { name: "Stop", exact: true }).filter({ visible: true }).count() === 0, "the chat shows the end of the turn", 15_000);
+  /** Since when the chat has shown what the press is for. */
+  const shown = Date.now();
   hostAnswers.length = 0;
   const before = agent.profile.userMessages().length;
   const boxBefore = await agent.box();
@@ -310,7 +311,7 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
   const noteBefore = await composer.note();
 
   // For a second after a question came, or a turn ended, a press is taken for one that was meant for what stood there before (TWICE_MS in next/client/composer.tsx)
-  if (item.state === "approval" || item.state === "after-reply") await sleep(1_200);
+  while ((item.state === "approval" || item.state === "after-reply") && Date.now() - shown < 1_100) await sleep(50);
   await composer.send.click();
   const settled = async (): Promise<boolean> => hostAnswers.length > 0 || (await composer.note()) !== noteBefore;
   // the box is empty at once: what became of the message the PC answers, or the box says why it sent none
