@@ -52,7 +52,8 @@ export class Pcs {
   keepNow = (): void => {
     clearTimeout(this.#keeping);
     this.#keeping = undefined;
-    const views = this.views();
+    // also what is held from the others for a moment
+    const views = this.#known();
     for (const { address, entities, seen, watch } of views) {
       if (seen === null || seen === this.#written.get(address)) continue;
       this.#written.set(address, seen);
