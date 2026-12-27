@@ -17,7 +17,7 @@ export function useManner(): Manner {
 
 const OVER = "pointer-events-none absolute top-0 left-0", SIGN = "drop-shadow-[0_2px_3px_#0007]";
 /** What the agent does, drawn over the picture of its page: its pointer, what it says of that, and the marks of a press. Whoever does not see it hears the row over the page. */
-export function AgentHand({ line, picture, agent, taken, ends }: { line: BrowserLine; picture: RefObject<HTMLCanvasElement | null>; agent: { id: string; name: string } | null; /** A person has the page. */ taken: boolean; /** The agent's turn is over. */ ends: boolean }) {
+export function AgentHand({ line, picture, agent, has, ends }: { line: BrowserLine; picture: RefObject<HTMLCanvasElement | null>; agent: { id: string; name: string } | null; /** Who has the page: over one that its agent does not drive nothing is drawn. */ has: "agent" | "person" | null; /** The agent's turn is over. */ ends: boolean }) {
   const manner = useManner(), now = useRef(manner), hand = useRef<Hand>(null);
   now.current = manner;
   const across = useRef<HTMLDivElement>(null), down = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null), says = useRef<HTMLDivElement>(null), words = useRef<HTMLSpanElement>(null), lift = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), looks = useRef<HTMLDivElement>(null), sweep = useRef<HTMLDivElement>(null), dots = useRef<HTMLDivElement>(null);
@@ -29,21 +29,22 @@ export function AgentHand({ line, picture, agent, taken, ends }: { line: Browser
     const follow = (): void => {
       const { page, acts, drawn } = line.now();
       if (!drawn) one.redraws();
-      if (page && !page.taken) one.follows(acts);
+      if (page?.driven && !page.taken) one.follows(acts);
     };
     follow();
     const over = line.subscribe(follow), unwatched = line.watch(() => one.redraws()), sizes = new ResizeObserver(() => one.resizes());
     sizes.observe(picture.current!);
     return () => { over(); unwatched(); sizes.disconnect(); one.leaves(); };
   }, [line]);
-  const had = useRef(taken), was = useRef(ends);
+  const had = useRef<typeof has>(null), was = useRef(ends);
   useLayoutEffect(() => {
-    if (taken || manner === "off") hand.current!.leaves();
-    if (taken !== had.current) hand.current!.passes(taken ? "person" : "agent");
-    else if (ends && !was.current && !taken) hand.current!.passes("done");
-    had.current = taken;
+    if (has !== "agent" || manner === "off") hand.current!.leaves();
+    if (has && has !== had.current) hand.current!.passes(has);
+    // its turn is over, or it has left the page to nobody
+    else if ((has === "agent" && ends && !was.current) || (!has && had.current === "agent" && !was.current)) hand.current!.passes("done");
+    had.current = has;
     was.current = ends;
-  }, [taken, ends, manner]);
+  }, [has, ends, manner]);
   return <div aria-hidden className={`${OVER} size-full overflow-hidden`}>
     <div ref={looks} className={`${OVER} rounded-lg opacity-0 shadow-[0_0_0_2px_#15171b,0_0_0_3.5px_#fff]`} />
     <canvas ref={lift} className={`${OVER} opacity-0 shadow-[0_8px_20px_-4px_#0008]`} />

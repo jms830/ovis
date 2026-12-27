@@ -177,7 +177,7 @@ export function Browser({ pc, pane, ends }: BoxProps) {
     <div ref={box} className="relative flex min-h-0 flex-1 flex-col overflow-hidden" onMouseDown={() => { if (!mine) take.current?.focus(); }}>
       <div className={`relative mx-auto flex-none ${drawn && page ? "" : "hidden"}`}>
         <canvas ref={picture} role="img" aria-label={name} className="block" style={{ cursor: mine && page.shape || "default" }} />
-        {uses && <AgentHand line={line} picture={picture} agent={pane.agent} taken={page?.taken !== false} ends={rests} />}
+        {uses && <AgentHand line={line} picture={picture} agent={pane.agent} has={!page || (!page.taken && !page.driven) ? null : page.taken ? "person" : "agent"} ends={rests} />}
         {hears && pick && <PagePick key={pick.id} pick={pick} picks={(value) => line.ask({ type: "pick", pick: pick.id, value })} back={toPage} takes={takes} />}
       </div>
       {/* it stands where the mouse is, which is not its own */}

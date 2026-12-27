@@ -1808,6 +1808,23 @@ describe("whoever is shown the page", () => {
     }
   }));
 
+  it("hears that what its agent did there was cut short as that gave the page up, and nothing of it after that", () => withTempDir("ovis-control-", async (dir) => {
+    const fake = pages(), { controls, panels } = await setup(dir, finds(fake, { x: 40, y: 60, name: "Go", facts: FACTS }));
+    // a page that a person opened and gave to it stays, and nobody drives it then
+    await controls.openBeside("w1:p3", "http://localhost:5173/");
+    const { id } = controls.beside("w1:p3")!, listed = new Promise<void>((resolve) => { panels.subscribe(resolve); });
+    controls.handBack(id);
+    await listed;
+    const { key } = await controls.start(id, "w1:p3"), press = fake.hold("click"), clicked = controls.act(id, key, { kind: "click", selector: "#go" }).catch(() => undefined);
+    await press.began;
+    controls.endByAgent(id, key);
+    const { acts, driven } = controls.beside("w1:p3")!;
+    expect([driven, acts.at(-1)]).toEqual([false, expect.objectContaining({ kind: "click", name: "Go", ends: "stopped" })]);
+    press.release();
+    await clicked;
+    expect(controls.beside("w1:p3")!.acts).toBe(acts);
+  }));
+
   it("hears of a page that its agent begins anew by other numbers", () => withTempDir("ovis-control-", async (dir) => {
     const { controls, panelId } = await setup(dir, pages().open);
     await controls.start(panelId, "w1:p1");

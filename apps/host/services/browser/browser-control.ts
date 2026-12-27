@@ -648,7 +648,7 @@ export class BrowserControls {
     const goesThere = (tells: (field: ActFacts) => ActFacts): void => {
       void inTime(page.evaluate(focusedScript), SAYS_MS).then((said) => said as ActFacts | null, () => ({ secret: true as const })).then((field) => {
         // by then the keyboard may be where a person writes
-        if (control.turn === admitted.turn) knows(tells(field ?? {}));
+        if (control.turn === admitted.turn && control.keyHash === admitted.keyHash) knows(tells(field ?? {}));
       });
     };
     switch (action.kind) {
@@ -829,6 +829,7 @@ export class BrowserControls {
   /** The control's key drives nothing any more: neither what it has under way there nor its tools. */
   private unkey(control: Control): void {
     control.keyHash = null;
+    control.going?.ends("stopped");
     control.inflight?.abort();
     for (const socket of [...control.cdp.keys()]) socket.close("browser_control_ended");
   }

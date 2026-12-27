@@ -413,15 +413,28 @@ export const BROWSER_WAYS: Ways = {
     await until(async () => await opacity(says) === 0);
     step(6, { name: "On", document: "d2", box: { x: .1, y: .3, width: .2, height: .05 } });
     await until(async () => await opacity(says) === 1);
+    // its agent leaves the page to nobody: nothing stands over it, also of what comes late, and what it did can be read
+    browser.put({ driven: false });
+    await until(async () => await opacity(says) === 0 && await opacity(hand) === 0);
+    step(7, { name: "Late", document: "d2", box: { x: .1, y: .5, width: .2, height: .05 } });
+    await see(steps.nth(6));
+    await see(page.getByText("Nobody uses it now"));
+    deepEqual([await opacity(says), await opacity(hand)], [0, 0]);
+    await steps.first().click();
+    await see(past.locator("img"));
+    await page.keyboard.press("Escape");
+    browser.put({ driven: true });
+    step(8, { name: "Again", document: "d2", box: { x: .1, y: .3, width: .2, height: .05 } });
+    await until(async () => await opacity(says) === 1 && await says.innerText() === "Press “Again”");
     await button(page, "Take over").click();
     await until(async () => await opacity(says) === 0);
-    step(7, { name: "Never", document: "d2", box: { x: .1, y: .3, width: .2, height: .05 } });
-    await see(steps.nth(6));
+    step(9, { name: "Never", document: "d2", box: { x: .1, y: .3, width: .2, height: .05 } });
+    await see(steps.nth(8));
     equal(await opacity(says), 0);
     // whoever has the page may still look back
     await steps.first().click();
     await see(past.locator("img"));
-    await button(page, "What it did 7").click();
+    await button(page, "What it did 9").click();
     await gone(past);
     equal(await steps.count(), 0);
     await until(async () => (await picture(page).boundingBox())!.height === room!.height);
