@@ -103,7 +103,7 @@ export class Work {
     if (begins || item.type === "over") rests();
     if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
     if (this.#at?.asks && item.at > this.#at.to) rests();
-    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: (item.type === "call" && ASKS.test(item.name)) || (this.#at?.asks === true && this.#at.to === item.at) };
+    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: (item.type === "call" && ASKS.test(item.name)) || (item.type === "text" && item.asks === true) || (this.#at?.asks === true && this.#at.to === item.at) };
   }
   get worked(): number { return this.#worked + (this.#at ? this.#at.to - this.#at.from : 0); }
 

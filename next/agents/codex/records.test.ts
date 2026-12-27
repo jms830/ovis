@@ -70,6 +70,11 @@ it("says of a question that Codex goes on without that it is one", async () => {
   const file = join(folder, "aside.jsonl");
   writeFileSync(file, `${JSON.stringify({ type: "response_item", payload: { type: "function_call", call_id: "c1", name: "request_user_input_async", arguments: JSON.stringify({ questions: [{ title: "Which colour?", options: ["Red", "Blue"] }] }) } })}\n`);
   expect((await records.read(file))!.entries).toMatchObject([{ type: "text", text: "Which colour?\n- Red\n- Blue", asks: true }]);
+  // nobody works while it waits for that
+  const waits = join(folder, "aside-waits.jsonl"), call = { type: "function_call", call_id: "c1", name: "request_user_input_async", arguments: JSON.stringify({ questions: [{ title: "Which colour?" }] }) };
+  writeFileSync(waits, [event("task_started", 0), lined("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: "Paint it" }] }, { at: 0 }), lined("response_item", call, { at: 10 }), lined("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Red it is." }] }, { at: 3_610 }), event("task_complete", 3_611)].join(""));
+  const { worked } = await records.work!(waits, true);
+  expect([worked >= 10_000, worked < 20_000]).toEqual([true, true]);
 });
 
 it("tells where a turn ends, and that one began since, though nobody has said a word", async () => {

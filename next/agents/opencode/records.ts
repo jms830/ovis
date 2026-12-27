@@ -89,7 +89,7 @@ type Rows = (from: number, to: number, most: number) => Line[];
 function asSecond({ role, summary, error, ...data }: Json, parts: readonly Json[]): Json {
   const text = parts.filter((part) => part["type"] === "text" && !part["synthetic"]).map((part) => part["text"]).join("\n");
   if (role === "user") return { ...data, type: "user", text, files: parts.filter((part) => part["type"] === "file").map(({ filename: name, mime }) => ({ name, mime })) };
-  if (summary) return { ...data, type: "compaction", summary: text, status: data["time"]?.completed ? "completed" : "running" };
+  if (summary) return { ...data, type: "compaction", summary: text, status: error ? "failed" : data["time"]?.completed ? "completed" : "running" };
   return {
     ...data, type: "assistant", ...error && { error: { type: /abort/i.test(error.name) ? "aborted" : "error", message: error.data?.message ?? error.name } },
     content: parts.flatMap(({ type, text, callID: id, tool: name, state, time }): Json[] => type === "text" || type === "reasoning" ? [{ type, text }]
@@ -129,8 +129,8 @@ function conversation<Result>(record: string, read: (rows: Rows, undone: string 
   ).all(id, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(line), undone);
 }
 
-/** The answer being written, which is read again, as is a message of OpenCode 1 until an answer to it is there: its parts come one after the other. A summary has its text once it is done. */
-const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : behind.length === 0 && (value["comes"] === true || (value["type"] === "compaction" && value["status"] === "running"));
+/** The answer being written, which is read again, as is a message of OpenCode 1 until an answer to it is there: its parts come one after the other. A summary has its text once it is done, and nothing is answered before that. */
+const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : (value["comes"] === true && behind.length === 0) || (value["type"] === "compaction" && value["status"] === "running" && !behind.some(({ value }) => value["type"] === "assistant"));
 /** The answer being written stands in one of the last rows, before what was sent meanwhile. */
 const markOf = (rows: Rows): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
 
@@ -139,7 +139,7 @@ export const records: Records = {
   read: (record, from = {}) => Promise.resolve(conversation(record, (rows) => {
     const page = (lines: readonly Line[], before: string | null, next = 0, seen = -1): Stretch => {
       const last = lines.at(-1), told = stretch(lines, tell, before, last?.end ?? next, rowsBefore(lines, tell, rows, from));
-      const writing = last && isWritten(last, []) ? last.at : Infinity;
+      const writing = lines.find((line, at) => line === last ? isWritten(line, []) : line.value["type"] === "compaction" && isWritten(line, lines.slice(at + 1)))?.at ?? Infinity;
       return { ...told, after: `${Math.min(Number(told.after), writing)}.${last?.at ?? seen}` };
     };
     if ("after" in from) {
