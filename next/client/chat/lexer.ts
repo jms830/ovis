@@ -1,16 +1,21 @@
-import { Marked, type Token, Tokenizer, type Tokens } from "marked";
+import { Marked, type Token, Tokenizer, type Tokens, type TokensList } from "marked";
 import cjkFriendly from "marked-cjk-friendly";
+import { ADDRESS_WITH, beforeNote, footnotes, mayBeNote } from "./footnotes.ts";
 import { formulas } from "./formula.ts";
 import { isLined } from "./paths.ts";
 
+/** Whether the text that is read now has a footnote of that name. */
+let isNote = (_id: string): boolean => false;
 /** Reads the text only; what is shown is made here from what it read, so nothing an agent writes becomes HTML. */
-export const reader = new Marked(cjkFriendly(), { breaks: true, extensions: formulas, tokenizer: {
+export const reader = new Marked(cjkFriendly(), { breaks: true, extensions: [...footnotes, ...formulas], tokenizer: {
   // `src/__tests__/a.ts` keeps its lines: `all` has what stood before the rest of it too
   emStrong: (rest, all) => rest.startsWith("_") && isLined(all.slice(0, all.length - rest.length), rest) ? undefined : false,
   // and with Windows the sign before them, `src\__tests__\a.ts`
   escape: (rest) => /^\\__\w{1,40}?__\\/.test(rest) ? undefined : false,
   // only two strike out: with one, Korean and Japanese write from where to where ("3~6개를 300~800줄")
   del: (from) => from.startsWith("~~") ? false : undefined,
+  // a footnote right behind an address is none of it
+  url(src) { const run = /^(?:https?:\/\/|www\.)[^\s<]*/i.exec(src)?.[0], own = run && beforeNote(run, isNote); return own ? Tokenizer.prototype.url.call(this as Tokenizer, own) : false; },
   table(src) {
     const table = Tokenizer.prototype.table.call(this as Tokenizer, src);
     return table && whole(table, (text) => this.lexer.inline(text));
@@ -38,6 +43,17 @@ function whole(table: Tokens.Table, tokensOf: (text: string) => Token[]): Tokens
 }
 /** Nobody reads a longer one, and to look for signs in it takes long. */
 const MOST_CELL = 10_000;
+
+/** Reads all of a text. Where an address ends may hang on the notes, which stand behind it: then it is read twice. While it `grows` they may still come. */
+export function tokensOf(text: string, grows = false): TokensList {
+  isNote = (id) => grows && mayBeNote(id);
+  const tokens = reader.lexer(text), there = new Set<string>();
+  if (!ADDRESS_WITH.test(text)) return tokens;
+  void reader.walkTokens(tokens, (token: Token) => { if (token.type === "note") there.add(token["id"]); });
+  if (there.size === 0) return tokens;
+  isNote = (id) => there.has(id) || (grows && mayBeNote(id));
+  return reader.lexer(text);
+}
 
 export const isHtml = ({ type }: Token): boolean => type === "html";
 /** Tags that nothing has to close. */

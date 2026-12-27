@@ -1,6 +1,6 @@
 import type { Token, Tokens, TokensList } from "marked";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { partsOf, reader } from "../chat/lexer.ts";
+import { partsOf, tokensOf } from "../chat/lexer.ts";
 import { BLOCKS, plain } from "../chat/markdown.tsx";
 import { tagsOf } from "./tags.ts";
 
@@ -15,7 +15,7 @@ export function useReading(text: string | null, patient: boolean, givenUp: () =>
   const short = useMemo(() => {
     if (text === null || text.length >= LONG) return null;
     // too deep for the stack: it stands there as it was written
-    try { return reader.lexer(text); } catch { return Object.assign([{ type: "unread", raw: text }], { links: {} }) as TokensList; }
+    try { return tokensOf(text); } catch { return Object.assign([{ type: "unread", raw: text }], { links: {} }) as TokensList; }
   }, [text]);
   const [long, setLong] = useState<TokensList | null>(null), tell = useRef(givenUp);
   tell.current = givenUp;
@@ -33,7 +33,7 @@ export function useReading(text: string | null, patient: boolean, givenUp: () =>
       worker.postMessage(text);
     };
     // a browser of 2021 may know no such worker, or the connection is gone: whoever asks for it all the same has it read here
-    worker.onerror = () => { if (came || !patient) return giveUp(); end(); try { take(reader.lexer(text)); } catch { giveUp(); } };
+    worker.onerror = () => { if (came || !patient) return giveUp(); end(); try { take(tokensOf(text)); } catch { giveUp(); } };
     timer = setTimeout(giveUp, COMES_MS);
     return end;
   }, [text, patient]);
