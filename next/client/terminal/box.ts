@@ -141,7 +141,7 @@ export const fontsReady = (): Promise<unknown> => Promise.all([Promise.race([fon
 const left = new Map<string, { run: string | undefined; at: number; grid: Grid; whose: "yours" | "theirs" | null; bytes: Uint8Array }>();
 const LEFT_MOST = 20;
 /** And where they read, had they scrolled up. */
-const leftReading = new Map<string, { run: string | undefined; reads: Reads }>();
+const leftReading = new Map<string, { run: string; reads: Reads }>();
 /**
  * Never a question: it may be answered by now, and what is pressed on it would go to the next one. The page hears of one up to a
  * second after it stands there, so this is called at each change of the list and each time somebody has left. Where nobody can say
@@ -151,6 +151,11 @@ export function forget(pcs: readonly PcView[]): void {
   for (const [place, { run }] of left) {
     const pc = pcAt(pcs, place), pane = pc && paneOf(pc, place.slice(pc.address.length + 1));
     if (pc?.connection !== "live" || !run || run !== runOf(pc) || !pane || pane.status === "blocked") left.delete(place);
+  }
+  // what one read is there again once the line is, but not in another run or a pane that is closed
+  for (const [place, { run }] of leftReading) {
+    const pc = pcAt(pcs, place);
+    if (!pc || (pc.connection === "live" && (run !== runOf(pc) || !paneOf(pc, place.slice(pc.address.length + 1))))) leftReading.delete(place);
   }
 }
 
@@ -353,7 +358,7 @@ export class TerminalBox {
     if (!ready) return;
     const reads = this.#reads ?? (this.opened.keeps ? this.view.reading() : null);
     leftReading.delete(place);
-    if (reads) leftReading.set(place, { run, reads });
+    if (reads && run) leftReading.set(place, { run, reads });
     if (leftReading.size > LEFT_MOST) leftReading.delete(leftReading.keys().next().value!);
     // what it shows while it is away may be over by now, as a question that was answered elsewhere
     const screen = state === "live" && caught ? this.view.screen() : null;
@@ -582,14 +587,16 @@ export class TerminalBox {
   }
 
   #screen = async (...[grid, whose, bytes, kept]: Parameters<Screen["show"]>): Promise<void> => {
-    // who is asked something is to see that
-    const reads = typeof this.opened.question() === "string" ? null : this.#reads;
-    this.#reads = null;
-    await this.#put(grid, whose, bytes, kept, reads);
+    await this.#put(grid, whose, bytes, kept, () => {
+      const reads = this.#reads;
+      this.#reads = null;
+      // who is asked something is to see that
+      return typeof this.opened.question() === "string" ? null : reads;
+    });
     if (!this.#shown.ready) this.#show({ ready: true });
   };
   /** Puts one up: what the PC shows, or what was left here before it says so. */
-  async #put(grid: Grid, whose: "yours" | "theirs" | null, bytes: Uint8Array, kept = false, reads: Reads | null = null): Promise<void> {
+  async #put(grid: Grid, whose: "yours" | "theirs" | null, bytes: Uint8Array, kept = false, reads = (): Reads | null => null): Promise<void> {
     this.#show({ grid, theirs: whose === "theirs" });
     this.#mine = whose === "yours";
     this.#taken = -Infinity;

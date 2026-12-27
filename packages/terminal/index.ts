@@ -59,6 +59,8 @@ export type Range = TouchSelectionRange;
 export type Handles = TouchSelectionHandles;
 export type Colors = RendererTheme;
 export type Reads = Place;
+/** So many letters of what somebody read are kept while they are elsewhere. */
+const READING_MOST = 2_000;
 export type Link = { url: string } | { file: string };
 
 export interface Look { font: string; size: number; lineHeight: number; colors: Colors }
@@ -106,8 +108,8 @@ export interface Screen {
   history: number;
   /** only the size is new: the old lines stay, and so does the place somebody reads at */
   kept?: boolean;
-  /** what somebody read here before they left (`reading`): they read on there */
-  reads?: Reads | null;
+  /** what somebody read here before they left (`reading`), asked for once the screen stands: they read on there */
+  reads?: () => Reads | null;
 }
 
 /** pictures the program may draw: a phone has less memory */
@@ -473,7 +475,7 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       let read: Place | null = null;
       term.write("", () => {
         // who was away for long gets all of it anew, and reads on where they were
-        read = term.reads() ?? screen.reads ?? null;
+        read = term.reads();
         // a syllable that is being composed goes to the same program
         term.reset(true);
         typing.reset();
@@ -483,12 +485,13 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       });
       term.write(bytes, () => {
         again = false;
+        read ??= screen.reads?.() ?? null;
         if (read) term.readOn(read);
         done();
       });
     })),
     /** what somebody reads who has scrolled up; null for who follows the newest line */
-    reading: (): Reads | null => term.reads(),
+    reading: (): Reads | null => { const place = term.reads(); return place && { ...place, letters: place.letters.slice(0, READING_MOST) }; },
     write: (bytes: Uint8Array): Promise<void> => inTurn(() => new Promise((done) => term.write(bytes, done))),
     /**
      * The screen it has now, without its old lines and its pictures, for another one to show. null with none, and where it ends with

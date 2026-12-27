@@ -349,6 +349,12 @@ export const TERMINAL_WAYS: Ways = {
     await away();
     await shows(page, "and more");
     await gone(newest);
+    // another run gives the same id to another pane
+    await up();
+    const desk = mini.entities.get("pc") as Pc;
+    await away(() => { mini.put({ ...desk, run: "second" }); });
+    await shows(page, "and more");
+    await gone(newest);
     // and so does who is asked something
     await up();
     await away(() => { mini.change("flag", { status: "blocked" }); mini.put({ ...push("q9"), pane: "flag" }); });
