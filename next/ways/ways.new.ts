@@ -206,12 +206,31 @@ export const NEW_WAYS: Ways = {
     await see(told.filter({ hasText: "was left out" }));
     ok(!(await folder.inputValue()).includes("host"));
     // one that says nothing opens the form alone, and an Enter begins there what somebody has written
-    await popup.getByRole("button", { name: "Cancel", exact: true }).click();
-    await gone(popup);
-    await open("/new");
+    for (const _ of ["the link's", "what stood there before it"]) {
+      await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+      await gone(popup);
+      await open("/new");
+      await see(popup);
+    }
     await name.press("Enter");
     await see(popup);
     equal(begun(), before);
+    // what somebody had written for the same folder is there again once they put the link away
+    await name.fill("Mine");
+    await page.keyboard.press("Escape");
+    await gone(popup);
+    await open("/new?name=Theirs&first=Look");
+    await see(told.filter({ hasText: "Filled in by a link." }));
+    await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+    await gone(popup);
+    await open("/new");
+    await see(popup);
+    equal(await name.inputValue(), "Mine");
+    await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+    await gone(popup);
+    await open("/new");
+    await see(popup);
+    equal(await name.inputValue(), "");
     // one for a PC that is not set up opens no form for another one
     await open("/pc/removed/new?agent=codex");
     await see(popup.getByText("This link's PC is not set up here."));
