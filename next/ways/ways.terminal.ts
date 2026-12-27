@@ -1776,6 +1776,13 @@ export const TERMINAL_WAYS: Ways = {
     const [atX, atY] = await drawnAt(page, "A".repeat(12)), field = page.locator("textarea.xterm-helper-textarea"), hits = (): Promise<string> => field.evaluate((field) => getComputedStyle(field).pointerEvents);
     await page.mouse.click(atX, atY);
     equal(await hits(), "none");
+    // where Ctrl and a press ask for no menu, nothing tells of its end
+    if (!await page.evaluate(() => /Mac|iP/.test(navigator.platform))) {
+      await page.keyboard.down("Control");
+      await page.mouse.click(atX, atY);
+      await page.keyboard.up("Control");
+      equal(await hits(), "none");
+    }
     equal(await field.evaluate((field) => {
       const canvas = field.closest(".pane-canvas")!, [x, y] = [canvas.getBoundingClientRect().left + 5, canvas.getBoundingClientRect().top + 5];
       canvas.querySelector(".xterm-screen")!.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", button: 2, bubbles: true, clientX: x, clientY: y }));

@@ -1,4 +1,5 @@
 import { type Cell, createTouchFling, createTouchWheelPacer, createVelocityTracker, edgeScrollDelta, extendTouchRange, finalStep, FLING_SLOP_PX, type Range, type TerminalView, TOUCH_GLIDE_STEP_INTERVAL_MS, wheelSteps } from "../../../packages/terminal/index.ts";
+import { asksMenu } from "../keys.ts";
 import { hushKeyboard } from "./keyboard.ts";
 import { SIZES } from "./settings.ts";
 
@@ -264,7 +265,7 @@ export function attachTouch(box: HTMLElement, view: TerminalView, does: TouchDoe
   // the browser moves a tap to the nearest thing one can type in, which stands on the cursor: for a finger it is not there (terminal.css), and that before it comes down. Only a mouse needs it, to paste there: until its menu has opened, or its middle button has pasted
   const forFinger = (is = true): void => void box.toggleAttribute("data-finger", is);
   forFinger();
-  box.addEventListener("pointerdown", ({ pointerType, button, ctrlKey }) => forFinger(pointerType !== "mouse" || (button === 0 && !ctrlKey)), { capture: true, signal });
+  box.addEventListener("pointerdown", ({ pointerType, button, ctrlKey }) => forFinger(pointerType !== "mouse" || !(button === 1 || asksMenu({ button, ctrlKey }))), { capture: true, signal });
   // the menu of a pane (asked.tsx) lets nothing below the window hear of it
   window.addEventListener("contextmenu", () => void setTimeout(forFinger), { capture: true, signal });
   window.addEventListener("auxclick", ({ button }) => { if (button === 1) setTimeout(forFinger); }, { capture: true, signal });
