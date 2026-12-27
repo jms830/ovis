@@ -46,9 +46,10 @@ it("knows a conversation that nobody has begun, also under what is left of anoth
 });
 
 it("lets go of the conversation before as soon as the screen says that a new one has begun, whatever is proven then", async () => {
-  // Codex still has only the record of the one before open, and OpenCode names that one. Of Pi nothing is proven for a while, or two things are
-  const starts = { opencode: `  ▀▀▀▀ █▀▀▀ ▀▀▀▀\n\n  ┃\n  ┃  Ask anything… "Fix a TODO in the codebase"\n  ┃\n  ┃  Build · Stub\n  ╹${"▀".repeat(20)}`, codex: " >_ OpenAI Codex (v0.180.0)\n\n› Ask Codex to do anything\n\n  gpt-6 · /shop", pi: `✓ New session started\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n/shop\n0.0%/200k (auto)` };
-  for (const [id, then] of [["codex", "/tmp/old.jsonl"], ["opencode", "/tmp/old.jsonl"], ["pi", undefined], ["pi", null]] as const) {
+  // Codex still has only the record of the one before open, and OpenCode names that one. Of Grok, Hermes, omp and Antigravity nobody
+  // has tried what they say then, so nothing old counts. Of Pi nothing is proven for a while, or two things are
+  const rule = "─".repeat(40), starts = { grok: ` │ >_ Grok Build 1.0.92 │\n\n ❯ `, hermes: "Welcome to Hermes\n\n❯ ", omp: "omp 19.1.0\n\n> ", agy: `  ▄▀▀▄ Antigravity CLI 1.6.4\n\n${rule}\n>\n${rule}\n  ? for shortcuts`, opencode: `  ▀▀▀▀ █▀▀▀ ▀▀▀▀\n\n  ┃\n  ┃  Ask anything… "Fix a TODO in the codebase"\n  ┃\n  ┃  Build · Stub\n  ╹${"▀".repeat(20)}`, codex: " >_ OpenAI Codex (v0.180.0)\n\n› Ask Codex to do anything\n\n  gpt-6 · /shop", pi: `✓ New session started\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n/shop\n0.0%/200k (auto)` };
+  for (const [id, then] of [...(["codex", "opencode", "grok", "hermes", "omp", "agy"] as const).map((id) => [id, "/tmp/old.jsonl"] as const), ["pi", undefined], ["pi", null]] as const) {
     const agent = agentOf(id)!, original = agent.records!, words = ["Look at the login page", "It has two forms now"];
     Object.assign(agent, { records: { of: async () => ["/tmp/old.jsonl"], mark: async () => "1", read: async () => ({ entries: words.map((text, at) => ({ type: "text" as const, id: String(at), at: null, text })), shown: words, before: null, after: "2" }) } });
     try {
@@ -61,7 +62,7 @@ it("lets go of the conversation before as soon as the screen says that a new one
       expect([id, old.entries.length, await chats.hasLeft("p", old.conversation)]).toEqual([id, 2, false]);
       [terminal, held] = [starts[id], then];
       const now = await chats.read("p");
-      expect([id, then, now.conversation, now.entries.length, await chats.hasLeft("p", now.conversation), await chats.hasLeft("p", old.conversation)]).toEqual([id, then, null, 0, false, true]);
+      expect([id, then, now.conversation, now.entries.filter((entry) => "text" in entry && words.includes(entry.text)).length, await chats.hasLeft("p", now.conversation), await chats.hasLeft("p", old.conversation)]).toEqual([id, then, null, 0, false, true]);
     } finally { Object.assign(agent, { records: original }); }
   }
 });

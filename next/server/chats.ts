@@ -81,8 +81,9 @@ export class Chats {
     // text fallback available. Readers return null only for a positive conflict.
     const told = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
     // Where the screen says that nobody has spoken yet, the one before is over, also in the moment in which nothing proves the
-    // new one, or in which its program still names the one before
-    const isNew = !beside && (told == null || (agent.namesLate && typeof told === "string")) && agent.unsaid?.(terminal) != null, proof = isNew ? undefined : told;
+    // new one, or in which its program still names the one before. Whose empty screen nobody knows shows nothing of that one then
+    const isEmpty = agent.unsaid ? agent.unsaid(terminal) !== null : typeof told === "string" && !agent.namesAtOnce && belongs(without(terminal, said), [await this.#linesOf(records, told)], 0).at < 0;
+    const isNew = !beside && isEmpty && (told == null || (typeof told === "string" && !agent.namesAtOnce)), proof = isNew ? undefined : told;
     if (isNew && (this.#known.get(pane)?.order ?? 0) < order) { this.#known.delete(pane); this.#pages.delete(pane); this.#still.delete(pane); }
     const last = beside || isNew ? undefined : this.#known.get(pane);
     const same = last?.agent === agent.id && last.pid === pid, known = same ? last.record : undefined;
@@ -155,7 +156,7 @@ export class Chats {
     // Another pane can go on quoting for much longer than the interval between
     // two looks. Neither elapsed time nor which file was written last breaks a tie.
     const elsewhere = shown && !among && shown !== known && [...this.#known].some(([other, one]) => other !== pane && one.record === shown && one.agent === agent.id);
-    if ((found.conflict && !(among && found.lowest)) || elsewhere) return disputed(shown && !elsewhere && !awaits && !found.ahead ? nameOf(shown) : undefined);
+    if ((found.conflict && !(among && found.lowest)) || elsewhere) return disputed(shown && found.whole && !elsewhere && !awaits && !found.ahead ? nameOf(shown) : undefined);
     const sameTurn = inTurn && !awaits && status !== "unknown" && last?.mark === mark;
     const record = shown ?? (sameTurn || (inTurn && last?.busy && just) ? known : undefined);
     const agreed = shown !== undefined && !awaits && !found.ahead, sure = agreed || (sameTurn && record === known && last?.sure === true);
