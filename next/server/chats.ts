@@ -86,7 +86,8 @@ export class Chats {
     const proof = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
     const newest = (): boolean => (this.#known.get(pane)?.order ?? 0) < order;
     const now = { pid, agent: agent.id, mark, busy, at, order };
-    if (proof != null) {
+    const among = proof != null && typeof proof === "object" && "among" in proof ? proof.among : undefined;
+    if (proof != null && !(typeof proof === "object" && "among" in proof)) {
       const record = typeof proof === "string" ? proof : "path" in proof ? proof.path : undefined;
       const as = typeof proof === "object" && "as" in proof ? nameOf(proof.as) : undefined;
       const begun = typeof proof === "object" && "begun" in proof ? nameOf(proof.begun) : undefined;
@@ -117,7 +118,7 @@ export class Chats {
     // A hook or lock can disappear between closing one conversation and opening
     // the next one. The old text still visible then cannot renew the lost proof.
     const lost = same && last.proven !== undefined;
-    if (proof === null || (!beside && (lost || records.crowded?.(running)))) return disputed();
+    if (proof === null || (!beside && !among && (lost || records.crowded?.(running)))) return disputed();
     // to look through all that an agent has written is much work, and most panes stand still. A record may come later than what the
     // screen shows of it, so each second counts after a change, and before something is typed. A clock that was put back counts as one.
     // One that stays in its conversation while it works changes all the time: once it is in a turn, one look at each change is enough
@@ -137,7 +138,7 @@ export class Chats {
       if (record && newest()) this.#known.set(pane, { ...now, record, sure });
       return { terminal, folder: running.folder, processes: running.processes, agent, program, chat: record ? { conversation: nameOf(record), records, record, agrees: sure, sure } : null };
     }
-    const paths = [...new Set([...await records.of(running), ...known ? [known] : []])];
+    const paths = among ? [...among] : [...new Set([...await records.of(running), ...known ? [known] : []])];
     const lines = await Promise.all(paths.map(async (path) => [...await this.#linesOf(records, path), ...this.writes.get(path)?.split("\n") ?? []]));
     // where nobody has said anything since it started, what stands further up is of another conversation
     const since = agent.unsaid?.(terminal) ?? null;
@@ -148,8 +149,8 @@ export class Chats {
     const shown = awaits ? known : paths[found.at];
     // Another pane can go on quoting for much longer than the interval between
     // two looks. Neither elapsed time nor which file was written last breaks a tie.
-    const elsewhere = shown && shown !== known && [...this.#known].some(([other, one]) => other !== pane && one.record === shown && one.agent === agent.id);
-    if (found.conflict || elsewhere) return disputed(shown && !elsewhere && !awaits && !found.ahead ? nameOf(shown) : undefined);
+    const elsewhere = shown && !among && shown !== known && [...this.#known].some(([other, one]) => other !== pane && one.record === shown && one.agent === agent.id);
+    if ((found.conflict && !(among && found.lowest)) || elsewhere) return disputed(shown && !elsewhere && !awaits && !found.ahead ? nameOf(shown) : undefined);
     const sameTurn = inTurn && !awaits && status !== "unknown" && last?.mark === mark;
     const record = shown ?? (sameTurn || (inTurn && last?.busy && just) ? known : undefined);
     const agreed = shown !== undefined && !awaits && !found.ahead, sure = agreed || (sameTurn && record === known && last?.sure === true);

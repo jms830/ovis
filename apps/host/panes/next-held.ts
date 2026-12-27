@@ -7,6 +7,7 @@ import { claudeForegroundSession, defaultClaudeConfigDir, isClaudeProcess, owned
 import { claudeProjectDir, claudeTranscriptFile, processClaudeProjectName } from "../agents/claude/claude-store.ts";
 import { defaultCodexHome, paneProcessStore } from "../agents/codex/codex-home.ts";
 import { codexProcessesOf, ownServerRollout, readHeldRollouts } from "../agents/codex/codex-processes.ts";
+import { interactiveCodexRollout, rolloutHeader } from "../agents/codex/codex-rollout-paths.ts";
 import { reportedRollout } from "../agents/codex/codex-thread-owners.ts";
 import { authorizedTranscript, unwrittenSession } from "../agents/common/transcript-store.ts";
 import { resolveGrokSession } from "../agents/grok/grok-store.ts";
@@ -51,10 +52,10 @@ async function rollout(info: ProcessInfo): Promise<Claim> {
   if (remote) return null;
   const { open, held, complete } = await readHeldRollouts(list, home);
   if (!open.size) return;
-  const [file] = open;
-  if (!complete || !file || open.size !== 1) return null;
-  const found = authorizedTranscript(file, home);
-  return found && held.get(file) === found.identity ? found.path : null;
+  const files = [...open].filter((file) => interactiveCodexRollout(rolloutHeader(file), basename(file))).map((file) => { const found = authorizedTranscript(file, home); return found && held.get(file) === found.identity ? found.path : null; });
+  if (!complete || files.includes(null)) return null;
+  // after /new it keeps the rollout of before open as well, and those of its agents
+  return files.length === 1 ? files[0]! : { among: files as string[] };
 }
 
 /** The process information the runtime already read, in the form used by the host. */

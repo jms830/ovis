@@ -74,7 +74,7 @@ linux("an open rollout belongs to the foreground Codex, never to another viewer 
     try {
       await child.stdout.getReader().read();
       const read = (argv: string[]) => heldBy("codex", "p", { folder: "/shop", processes: [{ pid: child.pid, argv }], session: null }, "herdr-core", true);
-      expect(await read(["codex"])).toBe(paths.length === 1 ? a : null);
+      expect(await read(["codex"])).toEqual(paths.length === 1 ? a : { among: paths });
       expect(await read(["codex", "app-server"])).toBeUndefined();
     } finally { child.kill(); await child.exited; }
   }

@@ -225,9 +225,9 @@ export type Press = { at: string } & ({ key: string; last?: true } | { text: str
 /** A picture as a record keeps it: `data` in base64. */
 export interface Picture { type: string; data: string }
 
-/** One file or database row, an identified but unwritten conversation, a
- * conflict (null), or no evidence (undefined). */
-export type Claim = string | { path: string; as: string } | { begun: string } | null | undefined;
+/** One file or database row, an identified but unwritten conversation, several files of which its program has each open
+ * and the screen tells one (`among`), a conflict (null), or no evidence (undefined). */
+export type Claim = string | { path: string; as: string } | { begun: string } | { among: readonly string[] } | null | undefined;
 
 export interface Records {
   /** Records that may be the pane's, likeliest first. Which one it is, the screen decides: `read` it and compare. */
