@@ -326,8 +326,11 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
   const [stale, setStale] = useState(false), refused = useRef(false);
   /** Somebody asked in this window to be let in. `tried` counts what an address brought in vain, which a new door says. */
   const asked = useRef(false), [tried, setTried] = useState(0);
+  /** Opened just now by a device that was out: the first word of the PC says whether it still is, and nobody can have typed here before. */
+  const [fresh, setFresh] = useState(out);
   const open = connection === "live" && !stale, shut = connection === "signed_out" || out, part = useDoor(shut);
   if (shut !== out) setOut(shut);
+  if (fresh && connection !== "connecting") { setFresh(false); if (open) setOut(false); }
   // what is kept here of the PC is not shown either at the next start, though the PC may be off then. Said once: something before the PC may let another window in, which takes it back each time
   useEffect(() => {
     if (connection === "signed_out" && !refused.current) { refused.current = true; remember(OUT, "1"); }
@@ -356,9 +359,9 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
     window.addEventListener("hashchange", brought);
     return () => { ended(); removeEventListener(OUT, shuts); window.removeEventListener("storage", told); window.removeEventListener("hashchange", brought); };
   }, [all]);
-  return !shut ? children : part ? <part.Door key={tried} open={open} asked={asked} wake={() => all.wake(true)} enters={() => setOut(false)} /> 
+  return !shut ? children : part && !fresh ? <part.Door key={tried} open={open} asked={asked} wake={() => all.wake(true)} enters={() => setOut(false)} /> 
     // the door is on its way still, or does not come: nobody is led in by that either
-    : open ? <p className="p-8"><button type="button" className={BTN_PRIMARY} onClick={() => setOut(false)}>{t.openOvis}</button></p>
+    : open && !fresh ? <p className="p-8"><button type="button" className={BTN_PRIMARY} onClick={() => setOut(false)}>{t.openOvis}</button></p>
     : <p className="p-8 text-dim">{t.connection.connecting}</p>;
 }
 
