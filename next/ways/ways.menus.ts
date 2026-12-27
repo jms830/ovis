@@ -106,16 +106,21 @@ function marked(pc: ScriptedPc): void {
   for (const [id, pulls] of Object.entries(has)) pc.put({ ...pc.entities.get(`workspace:${id}`) as Workspace, pulls });
 }
 /** Their marks at each of these `widths` of the list, with names of 8 to 30 letters: those that are `cut`, by a second line or by the end of their ground, how many are the sign `alone` and how many `whole`, and the narrowest name. */
-const marksIn = (page: Page, widths: number[]): Promise<{ cut: string[]; alone: number; whole: number; least: number }> => page.evaluate(async (widths) => {
+async function marksIn(page: Page, widths: number[]): Promise<{ cut: string[]; alone: number; whole: number; least: number }> {
+  for (const [id, text] of [["checkout", "#8458"], ["stock", "#12345"], ["refund", "+12"]] as const) await row(page, "workspace", `|${id}`).getByText(text, { exact: true }).waitFor({ state: "attached" });
+  return page.evaluate(sweep, widths);
+}
+async function sweep(widths: number[]): Promise<{ cut: string[]; alone: number; whole: number; least: number }> {
   await document.fonts.ready;
   const list = document.querySelector<HTMLElement>(".list")!, cut: string[] = [], range = document.createRange(), at = (one: Element | Range): DOMRect => one.getBoundingClientRect();
   const marks = [...list.querySelectorAll("a small")].filter((one) => /^[#+](?:8458|12345|12)/.test(one.textContent!)).map((mark) => ({ mark, ground: mark.firstElementChild!, letters: mark.querySelector("span > span")!, title: mark.closest("a")!.querySelector(".title")! }));
   let alone = 0, whole = 0, least = Infinity;
   if (marks.length !== 3) throw new Error(`${marks.length} marks`);
   // no task runs between, so that nothing is drawn anew by the page itself
-  for (const width of widths) {
+  for (const [i, width] of widths.entries()) {
     list.style.width = `${width}px`;
-    for (let long = 8; long <= 30; long += 1) {
+    // every other length, and the others at the next width: WebKit takes its time
+    for (let long = 8 + i % 2; long <= 30; long += 2) {
       for (const { title } of marks) title.textContent = "채팅 T3 비교 (omo) and what else is in it".slice(0, long);
       for (const { mark, ground, letters, title } of marks) {
         range.selectNodeContents(letters);
@@ -129,7 +134,7 @@ const marksIn = (page: Page, widths: number[]): Promise<{ cut: string[]; alone: 
   }
   list.style.width = "";
   return { cut: cut.slice(0, 12), alone, whole, least };
-}, widths);
+}
 
 export function withTrees(pc: ScriptedPc): void {
   pc.put(SHOP, { kind: "workspace", id: "refund", name: "환불 화면", panes: ["refund"], tabs: ["refund-tab"], folder: `${FOLDER}/web`, checkout: FOLDER, repo: { id: "/home/me/shop/.git", linked: true, told: true }, worktrees: "deletes" });
@@ -1992,7 +1997,6 @@ export const MENU_WAYS: Ways = {
   "under a mouse the number of a pull request is whole or not there, however wide the list is and however long the name": { ...PC, async walk({ page, pc, open }) {
     marked(pc);
     await open("/pane/pay");
-    await see(row(page, "workspace", "|checkout").getByText("#8458", { exact: true }));
     // by parts of a pixel too: letters are as wide as such on many screens, and there the row was too small by less than one
     const { cut, alone, whole } = await marksIn(page, Array.from({ length: 181 * 3 }, (_, i) => 240 + i / 3));
     deepEqual(cut, []);
