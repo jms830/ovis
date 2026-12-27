@@ -241,7 +241,11 @@ export class Chats {
     // no text to deliver and still requires the very same foreground process.
     if (check.stopping && disputed && before?.pid !== undefined && current?.proven !== undefined &&
       current.record === before.record && held === conversation && !current.sure && !current.begun) return false;
-    return !!disputed || selected !== conversation || (current !== undefined && this.selection(pane) !== conversation);
+    // A disputed text match is missing proof, not proof of another record.
+    // Only a positive selection or a still-sure cached selection blocks an
+    // explicitly named action.
+    return (selected !== undefined && selected !== conversation)
+      || (current?.sure === true && this.selection(pane) !== conversation);
   }
 
   /** The model that its record says it runs, and which conversation that is; null where it is not certain that this is its own. */
