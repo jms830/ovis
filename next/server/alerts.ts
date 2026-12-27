@@ -38,6 +38,8 @@ class Caller {
   readonly #working = new Map<string, number>();
   /** Endpoints that actually received a finish for this request. A short turn may reach only some. */
   readonly #delivered = new Map<string, string[]>();
+  /** Endpoints whose previous send is still in flight for this pane. */
+  readonly #pending = new Map<string, string[]>();
   /** When its first list was here. Until then nothing is new. */
   begun = Infinity;
   /** It says nothing now: what it called for last can neither be looked at nor answered. */
@@ -71,7 +73,7 @@ class Caller {
     for (const [id, pane] of this.#panes) this.#look(pane, asking.get(id), now);
     for (const [id, call] of this.calls) if (!this.#panes.has(id)) this.#end(call);
     for (const id of this.#working.keys()) if (!this.#panes.has(id)) this.#working.delete(id);
-    for (const id of this.#delivered.keys()) if (!this.#panes.has(id)) this.#delivered.delete(id);
+    for (const id of this.#delivered.keys()) if (!this.#panes.has(id)) { this.#delivered.delete(id); this.#pending.delete(id); }
     this.begun = Math.min(this.begun, now);
   };
 
@@ -108,8 +110,9 @@ class Caller {
     // a finish that stood there already when Ovis was started is old news; a question is not
     const worked = kind === "finished" && began !== undefined ? now - began : 0, old = kind !== "question" && now < this.begun;
     const has = kind === "finished" && pane.continued ? this.#delivered.get(id) ?? [] : [];
-    if (kind === "finished") this.#delivered.set(id, has);
-    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has, pending: [], long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
+    const pending = kind === "finished" && pane.continued ? this.#pending.get(id) ?? [] : [];
+    if (kind === "finished") { this.#delivered.set(id, has); this.#pending.set(id, pending); }
+    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has, pending, long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
   }
 }
 
@@ -220,7 +223,8 @@ export class Alerts {
         call.to.push(endpoint);
         call.pending.push(endpoint);
         void this.push.send(endpoint, alertFor, call.kind !== "finished").then((taken) => {
-          call.pending = call.pending.filter((one) => one !== endpoint);
+          const pendingAt = call.pending.indexOf(endpoint);
+          if (pendingAt >= 0) call.pending.splice(pendingAt, 1);
           if (taken) call.has.push(endpoint);
           if (taken && asks && caller.calls.get(call.pane.id) === call && this.#callers.get(of.id ?? "")?.caller === caller) this.#keep();
           if (taken && asks) this.before?.tell(endpoint, todays(call.pane), of.id);
