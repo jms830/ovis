@@ -1,6 +1,8 @@
 import { describe, expect, it, jest } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
 import { connect } from "node:net";
+import { join } from "node:path";
 import { KEY_HEADER, PERSON_HOLD_MS, type AgentAction, type ControlFrame, type PageDialog, type PageFile } from "../../../../packages/protocol/browser-control.ts";
 import { withTempDir } from "../../../../packages/protocol/fs-test-helpers.ts";
 import type { Machine } from "../../../../packages/protocol/machines.ts";
@@ -1765,5 +1767,56 @@ describe("review round 3", () => {
     } finally {
       controls.stop();
     }
+  }));
+});
+
+describe("whoever is shown the page", () => {
+  const FACTS = { box: { x: 0.1, y: 0.2, width: 0.3, height: 0.1 }, name: "Go" };
+  /** The page finds each element with these facts, or fails to. */
+  const finds = (fake: ReturnType<typeof pages>, found: object): OpenPage => async (...given) => {
+    const page = await fake.open(...given);
+    return Object.assign(page, { evaluate: async () => found });
+  };
+
+  it("hears where the agent acts before it does, and that it is over", () => withTempDir("ovis-control-", async (dir) => {
+    const fake = pages(), { controls, panelId } = await setup(dir, finds(fake, { x: 40, y: 60, name: "Go", facts: FACTS }));
+    const { key } = await controls.start(panelId, "w1:p1"), acts = () => controls.beside("w1:p1")!.acts;
+    const press = fake.hold("click"), clicked = controls.act(panelId, key, { kind: "click", selector: "#go" });
+    await press.began;
+    const at = { front: "target-1", document: "document-1" };
+    expect(acts()).toEqual([{ n: 1, kind: "navigate", at: 1_000, name: "localhost:5173", ends: "done" }, { n: 2, kind: "click", at: 1_000, ...FACTS, ...at }]);
+    press.release();
+    await clicked;
+    expect(acts().at(-1)).toEqual({ n: 2, kind: "click", at: 1_000, ...FACTS, ...at, ends: "done" });
+  }));
+
+  it("hears why it failed, of an element that is covered with its place", () => withTempDir("ovis-control-", async (dir) => {
+    const { controls, panelId } = await setup(dir, finds(pages(), { error: "covered", facts: FACTS }));
+    const { key } = await controls.start(panelId, "w1:p1");
+    await expect(controls.act(panelId, key, { kind: "click", selector: "#go" })).rejects.toThrow("Another element covers #go.");
+    expect(controls.beside("w1:p1")!.acts.at(-1)).toMatchObject({ kind: "click", ...FACTS, ends: "failed", why: "covered" });
+  }));
+
+  it("hears how many letters are typed, never which, and of a secret field not that either", () => withTempDir("ovis-control-", async (dir) => {
+    for (const secret of [undefined, true] as const) for (const selector of ["#field", undefined]) {
+      const facts = { ...FACTS, secret }, { controls, panelId } = await setup(await mkdtemp(join(dir, "one-")), finds(pages(), selector ? { x: 40, y: 60, name: "Go", facts } : facts));
+      const { key } = await controls.start(panelId, "w1:p1");
+      await controls.act(panelId, key, { kind: "type", text: "hunter2", ...selector && { selector } });
+      const acts = controls.beside("w1:p1")!.acts;
+      expect([JSON.stringify(acts).includes("hunter2"), acts.at(-1)?.chars, acts.at(-1)?.secret]).toEqual([false, secret ? undefined : 7, secret]);
+    }
+  }));
+
+  it("hears that a person cut it short as they took the page, and nothing of it after that", () => withTempDir("ovis-control-", async (dir) => {
+    const fake = pages(), { controls, panelId } = await setup(dir, finds(fake, { x: 40, y: 60, name: "Go", facts: FACTS }));
+    const { key } = await controls.start(panelId, "w1:p1"), press = fake.hold("click"), clicked = controls.act(panelId, key, { kind: "click", selector: "#go" });
+    await press.began;
+    controls.take(panelId);
+    const acts = controls.beside("w1:p1")!.acts;
+    expect(acts.at(-1)).toMatchObject({ kind: "click", ends: "stopped" });
+    press.release();
+    await refused(clicked, "browser_control_paused");
+    await refused(controls.act(panelId, key, { kind: "read" }), "browser_control_paused");
+    expect(controls.beside("w1:p1")!.acts).toBe(acts);
   }));
 });

@@ -38,9 +38,10 @@
  * address its agent starts anew, and the browser keeps the sign-ins.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { PageAct } from "../../../../next/protocol/v1.ts";
 import { hasOngoingWork, paneStatus } from "../../../../packages/protocol/agent-status.ts";
 import {
-  CONTROL_VIEWPORT, CONTROL_WAIT_MS, KEY_HEADER, MAX_READ_ELEMENTS, MAX_READ_TEXT, PERSON_HOLD_MS, controlUrl,
+  CONTROL_VIEWPORT, CONTROL_WAIT_MS, KEY_HEADER, MAX_READ_ELEMENTS, MAX_READ_TEXT, NAMED_KEYS, PERSON_HOLD_MS, controlUrl,
   type ActionResult, type AgentAction, type BrowserControl, type ControlAction, type ControlAgent, type ControlFrame,
   type ControlHolder, type ControlStarted, type ControlState, type PageRead, type PersonInput,
 } from "../../../../packages/protocol/browser-control.ts";
@@ -49,10 +50,12 @@ import type { HerdrPane, SessionSnapshot } from "../../../../packages/protocol/p
 import { AgentCdp, type CdpSocket } from "./agent-cdp.ts";
 import { AgentCdpServer, type CdpConnection } from "./agent-cdp-server.ts";
 import { BrowserPanelRefused, type BrowserPanels } from "./browser-panels.ts";
+import { inTime } from "./chrome-cdp.ts";
 import { type ControlledPage, IsFile, type OpenPage, type PageView, type PageWindow } from "./controlled-page.ts";
+import { type ActFacts, type GoingAct, PageActs, siteOf } from "./page-acts.ts";
 import { DialogOpen } from "./page-dialogs.ts";
 import { clicked, type InputCall, pressed, typed, wheeled } from "./page-input.ts";
-import { findElementScript, readPageScript } from "./page-scripts.ts";
+import { findElementScript, focusedScript, readPageScript } from "./page-scripts.ts";
 
 /** Characters typed at once, and pixels scrolled at once: the person's input is honoured between two of them. */
 const TYPE_CHUNK = 32;
@@ -60,6 +63,8 @@ const SCROLL_STEP = 120;
 const MAX_SCROLL_STEPS = 100;
 /** How long the page has to take what an agent sent it, or today's screen. */
 const TAKES_MS = 30_000;
+/** How long it has to say where the keyboard is, for whoever is shown that. */
+const SAYS_MS = 1_000;
 /** Each page is looked at so often, and closed once so many looks in a row have found nobody who uses it: three hours, without those in which this PC slept. */
 const LOOK_MS = 60_000, MOST_UNUSED = 180;
 
@@ -119,6 +124,9 @@ interface Control {
   turn: number;
   /** the agent's action running now, which the person's input stops waiting for (a slow page load) */
   inflight: AbortController | null;
+  /** what its agent has done there, for whoever is shown the page, and what of that goes on */
+  readonly acts: PageActs;
+  going: GoingAct | null;
   ended: boolean;
   release: ReturnType<typeof setTimeout> | undefined;
   /** the agent's own DevTools Protocol connections to the page (agent-cdp.ts), closed with the control */
@@ -148,6 +156,7 @@ export interface PageBeside {
   readonly driven: boolean;
   /** why that agent handed it over */
   readonly reason?: string | undefined;
+  readonly acts: readonly PageAct[];
 }
 
 interface Watched extends Pick<PageBeside, "drawnAt" | "drawnIn" | "drawnOf"> { seq: number; frame: ControlFrame | null; waiters: Set<() => void> }
@@ -155,6 +164,7 @@ interface Watched extends Pick<PageBeside, "drawnAt" | "drawnIn" | "drawnOf"> { 
 const hash = (key: string): Buffer => createHash("sha256").update(key).digest();
 const sameAgent = (a: ControlAgent, b: ControlAgent): boolean =>
   a.terminal_id !== undefined || b.terminal_id !== undefined ? a.terminal_id === b.terminal_id : a.pane_id === b.pane_id && a.tab_id === b.tab_id;
+const isNamed = (key: string): boolean => (NAMED_KEYS as readonly string[]).includes(key);
 /** The wheel over the middle of the page. */
 const scrolled = (page: PageWindow, dx: number, dy: number): InputCall => wheeled(page.size().width / 2, page.size().height / 2, dx, dy);
 /** The window that stands in front of the page, if one does. */
@@ -166,7 +176,10 @@ const taken = ({ personUntil }: Control): boolean => personUntil === Infinity;
 const asked = ({ lastAction }: Control): Asked | undefined => lastAction?.kind === "hand-over" ? { at: lastAction.at, reason: lastAction.reason ?? "" } : undefined;
 
 /** What an action could not do (`browser_action_failed`), in this server's words: the page's are not repeated. */
-export class ActionFailed extends Error {}
+export class ActionFailed extends Error {
+  /** `why`, for whoever is shown the page, where it is one of these */
+  constructor(message: string, readonly why?: PageAct["why"]) { super(message); }
+}
 const GONE = "That dialog is not open any more. browser.state says what is.";
 
 export class BrowserControls {
@@ -293,9 +306,13 @@ export class BrowserControls {
     const control = this.keep(panelId, { agent, kind }, { fresh, keyHash: hash(key) });
     const page = await this.open(control);
     await this.turn(control, async () => {
-      const stop = new AbortController();
+      const stop = new AbortController(), act = control.going = control.acts.begins("navigate");
       control.inflight = stop;
-      try { await page.navigate(panel.url, stop.signal); } catch { /* the page says why itself (a dev server not up yet): the control stands */ }
+      act.knows(siteOf(panel.url));
+      try {
+        await page.navigate(panel.url, stop.signal);
+        act.ends("done");
+      } catch { act.ends("failed", "unloaded"); /* the page says why itself (a dev server not up yet): the control stands */ }
       this.did(control, "navigate", { target: panel.url });
       control.inflight = null;
     });
@@ -309,7 +326,7 @@ export class BrowserControls {
   private keep(panelId: string, pane: Pick<Control, "agent" | "kind">, given: Partial<Control>): Control {
     const control: Control = {
       panelId, ...pane, fresh: false, keyHash: null, opened: null, listed: true, startedAt: this.now(), page: null, window: null, seen: CONTROL_VIEWPORT, holder: "agent", personUntil: 0, heldAt: this.changes + 1,
-      lastAction: null, unused: 0, called: false, lane: Promise.resolve(), sent: Promise.resolve(), turn: 0, inflight: null, ended: false, release: undefined, cdp: new Map(), ...given,
+      lastAction: null, unused: 0, called: false, lane: Promise.resolve(), sent: Promise.resolve(), turn: 0, inflight: null, acts: new PageActs(this.now, () => this.changed(panelId)), going: null, ended: false, release: undefined, cdp: new Map(), ...given,
     };
     this.controls.set(panelId, control);
     this.looks ??= setInterval(() => this.look(), LOOK_MS).unref();
@@ -412,7 +429,7 @@ export class BrowserControls {
     return control && {
       // its first one may come before the page is known here
       id: control.panelId, page: control.page, frame, drawnAt, drawnIn: drawnIn ?? (frame ? control.page?.targetId : undefined), drawnOf,
-      taken: taken(control), held: this.heldByPerson(control.panelId), driven: control.keyHash !== null, reason: asked(control)?.reason,
+      taken: taken(control), held: this.heldByPerson(control.panelId), driven: control.keyHash !== null, reason: asked(control)?.reason, acts: control.acts.all,
     };
   }
 
@@ -492,6 +509,7 @@ export class BrowserControls {
       for (const tool of control.cdp.values()) tool.pause();
     }
     control.turn += 1;
+    control.going?.ends("stopped");
     control.inflight?.abort();
     if (control.personUntil !== Infinity) control.personUntil = until;
     clearTimeout(control.release);
@@ -570,12 +588,15 @@ export class BrowserControls {
     control.unused = 0;
     const { turn, keyHash } = control, admitted = { turn, keyHash };
     const result = await this.turn(control, async () => {
-      const stop = new AbortController();
+      const stop = new AbortController(), letter = action.kind === "press" && !isNamed(action.key), act = control.going = control.acts.begins(letter ? "type" : action.kind, letter);
       control.inflight = stop;
       try {
         // done or failed, what came of it would tell what is on a page the person took meanwhile
-        return await this.perform(control, action, admitted, stop.signal).finally(() => { this.agentTurn(control, admitted); });
+        const result = await this.perform(control, action, admitted, stop.signal, act).finally(() => { this.agentTurn(control, admitted); });
+        act.ends("done");
+        return result;
       } catch (error) {
+        act.ends("failed", error instanceof ActionFailed ? error.why : error instanceof DialogOpen ? "dialog" : undefined);
         if (error instanceof BrowserPanelRefused || error instanceof ActionFailed) throw error;
         if (control.ended) throw new BrowserPanelRefused("browser_control_ended");
         if (error instanceof DialogOpen) throw new BrowserPanelRefused("browser_dialog_open");
@@ -594,7 +615,7 @@ export class BrowserControls {
     control.lastAction = { by: "agent", kind, ...extra, at: this.now() };
   }
 
-  private async perform(control: Control, action: AgentAction, admitted: Admitted, signal: AbortSignal): Promise<ActionResult> {
+  private async perform(control: Control, action: AgentAction, admitted: Admitted, signal: AbortSignal, act: GoingAct): Promise<ActionResult> {
     const whole = this.agentTurn(control, admitted), page = whole.front(), window = windowOf(whole), said = window && { window: true as const };
     if (whole.dialog() && action.kind !== "answer-dialog" && action.kind !== "close-window") throw new DialogOpen();
     /** sent whole, in the turn in which the agent is found to have the page still */
@@ -614,12 +635,23 @@ export class BrowserControls {
       if (whole.front() !== page) await whole.front().look().catch(() => undefined);
       return done();
     };
+    const { targetId: front } = page, knows = (facts: ActFacts): void => { act.knows({ ...facts, front, document: page.document() }); };
+    /** Where the next letters go. It is asked before they are sent, and nobody waits for the answer. */
+    const typesThere = (chars?: number): void => {
+      void inTime(page.evaluate(focusedScript), SAYS_MS).then((said) => said as ActFacts | null, () => ({ secret: true as const })).then((facts) => {
+        // by then the keyboard may be where a person writes
+        if (control.turn === admitted.turn) knows({ ...facts, ...!facts?.secret && chars !== undefined && { chars } });
+      });
+    };
     switch (action.kind) {
       case "read": {
-        const read = await page.evaluate(readPageScript(action.selector ?? null, MAX_READ_TEXT, MAX_READ_ELEMENTS)) as PageRead | { error: string };
-        if ("error" in read) throw new ActionFailed(`No element matches ${action.selector}.`);
+        const read = await page.evaluate(readPageScript(action.selector ?? null, MAX_READ_TEXT, MAX_READ_ELEMENTS)) as PageRead & { facts?: ActFacts } | { error: string };
+        if ("error" in read) throw new ActionFailed(`No element matches ${action.selector}.`, "missing");
+        this.agentTurn(control, admitted);
+        const { facts, ...its } = read;
+        knows(facts ?? {});
         this.did(control, "read");
-        return { kind: "read", page: { ...read, ...said } };
+        return { kind: "read", page: { ...its, ...said } };
       }
       case "close-window":
         if (window === undefined) throw new ActionFailed("No window stands in front of the page.");
@@ -631,6 +663,7 @@ export class BrowserControls {
         this.did(control, "answer-dialog");
         return led();
       case "screenshot": {
+        knows({});
         const { data, ...size } = await page.screenshot();
         this.agentTurn(control, admitted);
         control.seen = { ...size, window };
@@ -638,18 +671,19 @@ export class BrowserControls {
         return { kind: "screenshot", mime: "image/png", data, ...said };
       }
       case "navigate":
+        knows(siteOf(action.url));
         await page.navigate(action.url, signal).catch((error: unknown) => {
           // the person took the page while it loaded: that is why the wait ended
           this.agentTurn(control, admitted);
           // the page asks something as it comes, or the one before as it is to go
           if (error instanceof DialogOpen) return;
-          throw error instanceof IsFile ? new BrowserPanelRefused("browser_leads_to_file") : new ActionFailed(`The page at ${action.url} did not load.`);
+          throw error instanceof IsFile ? new BrowserPanelRefused("browser_leads_to_file") : new ActionFailed(`The page at ${action.url} did not load.`, "unloaded");
         });
         this.did(control, "navigate", { target: action.url });
         return done();
       case "click": {
         if ("selector" in action) {
-          const name = await this.clickElement(page, action.selector, send);
+          const name = await this.clickElement(page, action.selector, send, knows);
           this.did(control, "click", { target: name });
         } else {
           const { width, height } = page.size();
@@ -657,13 +691,15 @@ export class BrowserControls {
           if (width !== control.seen.width || height !== control.seen.height || action.x >= width || action.y >= height) {
             throw new ActionFailed(`The page is ${width}x${height} now. Take a screenshot, and click by that one.`);
           }
+          knows({ box: { x: action.x / width, y: action.y / height, width: 0, height: 0 } });
           await send(...clicked(action.x, action.y));
           this.did(control, "click");
         }
         return led();
       }
       case "type": {
-        const name = action.selector === undefined ? undefined : await this.clickElement(page, action.selector, send);
+        const name = action.selector === undefined ? undefined : await this.clickElement(page, action.selector, send, (facts) => knows({ ...facts, ...!facts.secret && { chars: action.text.length } }));
+        if (action.selector === undefined) typesThere(action.text.length);
         // a dialog that it opens is what it answers with, and what it had left to do is not done
         let chars = 0;
         for (; chars < action.text.length && !whole.dialog(); chars = Math.min(chars + TYPE_CHUNK, action.text.length)) await send(typed(action.text.slice(chars, chars + TYPE_CHUNK)));
@@ -672,11 +708,14 @@ export class BrowserControls {
         return led();
       }
       case "press":
+        if (isNamed(action.key)) knows({ name: action.key });
+        else typesThere();
         await send(...pressed(action.key));
         this.did(control, "press", { target: action.key });
         return led();
       case "scroll": {
         const dx = action.dx ?? 0;
+        knows({ across: dx, down: action.dy });
         const steps = Math.min(MAX_SCROLL_STEPS, Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(action.dy)) / SCROLL_STEP)));
         for (let step = 0; step < steps && !whole.dialog(); step++) await send(scrolled(page, dx / steps, action.dy / steps));
         this.did(control, "scroll");
@@ -686,9 +725,10 @@ export class BrowserControls {
   }
 
   /** Clicks the element `selector` names, at its centre once it is scrolled into view and nothing covers it; its name. */
-  private async clickElement(page: PageWindow, selector: string, send: (...calls: InputCall[]) => Promise<void>): Promise<string> {
-    const found = await page.evaluate(findElementScript(selector)) as { x: number; y: number; name: string } | { error: string };
-    if ("error" in found) throw new ActionFailed(found.error === "covered" ? `Another element covers ${selector}.` : found.error === "hidden" ? `${selector} is not shown.` : `No element matches ${selector}.`);
+  private async clickElement(page: PageWindow, selector: string, send: (...calls: InputCall[]) => Promise<void>, knows: (facts: ActFacts) => void): Promise<string> {
+    const found = await page.evaluate(findElementScript(selector)) as { x: number; y: number; name: string; facts?: ActFacts } | { error: "not_found" | "hidden" | "covered"; facts?: ActFacts };
+    if (found.facts) knows(found.facts);
+    if ("error" in found) throw new ActionFailed(found.error === "covered" ? `Another element covers ${selector}.` : found.error === "hidden" ? `${selector} is not shown.` : `No element matches ${selector}.`, found.error === "not_found" ? "missing" : found.error);
     await send(...clicked(found.x, found.y));
     return found.name;
   }
@@ -795,9 +835,10 @@ export class BrowserControls {
     // it would have no answer to its first question
     if (page.dialog()) throw new BrowserPanelRefused("browser_dialog_open");
     const session = new AgentCdp(page, {
-      did: (kind, extra = {}) => {
+      did: (kind, extra = {}, facts = {}) => {
         // a reload names no address: the page's own is the one it opened
         this.did(control, kind, kind === "navigate" && extra.target === undefined ? { ...extra, target: page.front().url() } : extra);
+        control.acts.did(kind, facts);
         this.changed(panelId);
       },
     }, socket);

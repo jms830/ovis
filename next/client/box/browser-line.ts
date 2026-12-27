@@ -1,4 +1,4 @@
-import { type BrowserInput, type BrowserQuery, BrowserWord } from "../../protocol/v1.ts";
+import { type BrowserInput, type BrowserQuery, BrowserWord, type PageAct } from "../../protocol/v1.ts";
 import { uuid } from "../outbox.ts";
 import { openSocket } from "../way.ts";
 
@@ -22,6 +22,8 @@ export interface Shown {
   uses: boolean;
   /** What it was as the picture came that is shown of it, null where there is none. */
   drawn: Page | null;
+  /** What its agent has done there so far, the oldest first. */
+  acts: readonly PageAct[];
   /** There is no connection, and not only for a moment. */
   lost: boolean;
   failed: Said<"failed">["why"] | null;
@@ -33,12 +35,14 @@ const RETRY_MS = [0, 500, 1_000, 2_000, 4_000], ASK_MS = 7_000, SEE_MS = 2_000, 
 const LOST_MS = 1_000;
 /** The PC says within a second what is marked (next-pages.ts), and Safari holds the place in the clipboard for two. */
 const COPIED_MS = 1_700;
+/** The PC keeps so many of them (page-acts.ts). */
+const MOST_ACTS = 100, NO_ACTS: readonly PageAct[] = [];
 
 /** The web page beside one pane, over every connection it takes to show it. What is done while there is none is worth nothing later, and goes nowhere. */
 export class BrowserLine {
   readonly #viewer = uuid();
   readonly #changed = new Set<() => void>();
-  #shown: Shown = { page: undefined, sent: null, uses: true, drawn: null, lost: false, failed: null };
+  #shown: Shown = { page: undefined, sent: null, uses: true, drawn: null, acts: NO_ACTS, lost: false, failed: null };
   #draw: (picture: ImageBitmap) => void = () => {};
   /** The room there is, and what of it the PC was told. */
   #room: Room = { width: 1, height: 1, sharpness: 1 };
@@ -193,6 +197,11 @@ export class BrowserLine {
     }
     const word = BrowserWord.safeParse(JSON.parse(data)).data;
     if (word?.type === "copied") this.#copies.get(word.n)?.(word.text);
+    if (word?.type === "act" || word?.type === "acts") {
+      const { acts } = this.#shown;
+      this.#show({ acts: word.type === "acts" ? word.acts : acts.some(({ n }) => n === word.act.n) ? acts.map((act) => act.n === word.act.n ? word.act : act) : [...acts, word.act].slice(-MOST_ACTS) });
+      return;
+    }
     if (word?.type === "failed") {
       this.#show({ failed: word.why });
       if (word.why === "file") this.#given = null;
@@ -208,7 +217,7 @@ export class BrowserLine {
       if (this.#next) this.say({ type: "seen", frames: this.#came });
       this.#next = null;
     }
-    this.#show({ page: word.page, uses: word.uses, lost: false, ...blank && { drawn: null }, ...word.page && this.#hasLeft(word.page) && { sent: null } });
+    this.#show({ page: word.page, uses: word.uses, lost: false, ...blank && { drawn: null }, /* they are told anew on each connection */ ...(this.#greeted === null || !word.page) && { acts: NO_ACTS }, ...word.page && this.#hasLeft(word.page) && { sent: null } });
     if (this.#greeted !== null) return;
     this.#greeted = Date.now();
     this.size(this.#room);
