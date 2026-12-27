@@ -3081,6 +3081,79 @@ export const WAYS: Ways = {
     ok(pc.typed[0]!.includes("> In [Image #1] it is red") && pc.typed[0]!.includes("[Image #2]") && pc.typed[0]!.endsWith("Image 2: /shop/.ovis/b.png"), pc.typed[0]);
   } },
 
+  "a message that waits for its pictures goes only with them, and only into the conversation it was written in": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.another("pay", talk({ type: "text", text: "The first conversation" }));
+    await page.addInitScript(sleepy);
+    // what another window copied is held back until `comes()`
+    await page.addInitScript(`{ const { get } = IDBObjectStore.prototype, held = []; window.comes = () => { for (const go of held.splice(0)) go(); };
+      IDBObjectStore.prototype.get = function (key) { const all = this.transaction; if (key === "copied") all.addEventListener("complete", (event) => { event.stopImmediatePropagation(); held.push(() => all.oncomplete?.(event)); }, { capture: true, once: true }); return get.call(this, key); }; }`);
+    await open();
+    await see(page.getByText("The first conversation"));
+    const other = await page.context().newPage(), rows = page.locator("form li"), elsewhere = page.getByText("Not sent: the terminal went on to another conversation.");
+    const has = (text: string, files: number): Promise<void> => until(async () => await box(page).inputValue() === text && await rows.count() === files).catch(async () => { throw new Error(JSON.stringify([text, files, await box(page).inputValue(), await rows.allTextContents()])); });
+    const puts = async (): Promise<void> => {
+      await box(page).press("ControlOrMeta+a");
+      await box(page).press("ControlOrMeta+v");
+      await has("Only this [picture.png] ", 0);
+      await box(page).press("Enter");
+    };
+    await other.goto(new URL("/next/pane/export", page.url()).href);
+    await box(other).fill("Only this ");
+    await other.locator("input[type=file]").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: Buffer.from("12345") });
+    await until(async () => await box(other).inputValue() === "Only this [Image #1] ");
+    await box(other).press("ControlOrMeta+a");
+    await box(other).press("ControlOrMeta+c");
+    await puts();
+    pc.another("pay", talk({ type: "text", text: "The second conversation" }));
+    await see(page.getByText("The second conversation"));
+    await page.evaluate("comes()");
+    await see(elsewhere);
+    await has("Only this [Image #1] ", 1);
+    // where they do not come in time the names alone are not what somebody sent
+    await puts();
+    await see(page.getByText("The copied images did not come. Paste them again."));
+    await has("Only this [picture.png] ", 0);
+    await page.evaluate("comes()");
+    deepEqual([pc.typed, pc.uploads], [[], []]);
+    await puts();
+    await page.evaluate("comes()");
+    await until(() => pc.typed.length === 1);
+    deepEqual(pc.typed, ["pay gets Only this [Image #1]  Image 1: /shop/.ovis/picture.png"]);
+    // two that are put in one behind the other, and one that is read meanwhile, go together
+    const picks = (name: string): Promise<void> => page.locator("input[type=file]").setInputFiles({ name, mimeType: name.endsWith("png") ? "image/png" : "text/plain", buffer: Buffer.from(name) });
+    await picks("slow.png");
+    for (let i = 0; i < 2; i++) await box(page).press("ControlOrMeta+v");
+    await until(async () => await box(page).inputValue() === "Only this [picture.png] Only this [picture.png] ");
+    await box(page).press("Enter");
+    await page.evaluate("wake()");
+    await until(async () => await box(page).inputValue() === "[Image #1] Only this [picture.png] Only this [picture.png] ");
+    equal(pc.typed.length, 1);
+    await page.evaluate("comes()");
+    await until(() => pc.typed.length === 2);
+    equal(pc.typed.pop(), "pay gets [Image #1] Only this [Image #2] Only this [Image #3]  Image 1: /shop/.ovis/slow.png Image 2: /shop/.ovis/picture.png Image 3: /shop/.ovis/picture.png");
+    // whoever adds a file after that has not finished
+    await puts();
+    await picks("late.txt");
+    await has("Only this [picture.png] ", 1);
+    await page.evaluate("comes()");
+    await has("Only this [Image #1] ", 2);
+    await page.getByRole("button", { name: "Remove late.txt" }).click();
+    await has("Only this [Image #1] ", 1);
+    equal(pc.typed.length, 1);
+    // nor does one that waits for a file that is read
+    await box(page).fill("Read this");
+    await page.locator("input[type=file]").setInputFiles({ name: "slow.txt", mimeType: "text/plain", buffer: Buffer.from("slow") });
+    await box(page).press("Enter");
+    await see(page.getByText("Goes once its files are read"));
+    pc.another("pay", talk({ type: "text", text: "The third conversation" }));
+    await see(page.getByText("The third conversation"));
+    await page.evaluate("wake()");
+    await see(elsewhere);
+    await has("Read this", 1);
+    equal(pc.typed.length, 1);
+  } },
+
   "a label in a message that was sent stands where it was written, and opens its picture": { async walk({ page, pc, open }) {
     const sent = (name: string): string => `/home/me/shop/.ovis/${name}`;
     for (const name of ["2a1b2c3d-door.svg", "3a1b2c3d-one.svg"]) pc.files.set(sent(name), '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"/>');
