@@ -535,6 +535,24 @@ export const TERMINAL_WAYS: Ways = {
     equal(await page.evaluate(() => (window as unknown as { went?: string }).went), address);
   } },
 
+  "a terminal waits for the PC to confirm input even with a live list": { size: { width: 1200, height: 800 }, async walk({ page, pc, open }) {
+    const terminal = pc.terminal("pay");
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    await canvas(page).click();
+    terminal.quiet = true;
+    await page.keyboard.type("once");
+    await until(() => terminal.typed === "once");
+    const foot = page.locator("footer").getByText("Waiting for the PC to confirm input…");
+    await see(foot);
+    terminal.quiet = false;
+    await page.keyboard.type("!");
+    await gone(foot);
+    await see(page.locator("footer").getByText("Connected", { exact: true }));
+    equal(terminal.typed, "once!");
+  } },
+
   "what is typed while the connection is cut arrives once": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.print("$ ");
@@ -586,6 +604,7 @@ export const TERMINAL_WAYS: Ways = {
     // a line of what is written is one with it, and its Enter is pressed once more
     await gap(async () => { await page.keyboard.type("one"); await page.keyboard.press("Shift+Enter"); });
     await waits("⇧⏎");
+    await see(page.locator("footer").getByText("Input held", { exact: true }));
     equal(terminal.typed, "one");
     await now.click();
     await until(() => terminal.typed === "one\x1b\r");

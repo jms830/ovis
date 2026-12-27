@@ -30,6 +30,8 @@ export interface Line {
   types: boolean;
   /** What shows is what the terminal shows now: after a lost connection what was missed comes a moment later. */
   caught: boolean;
+  /** Input still waiting for the PC to count it. Never copy its contents into a notice. */
+  confirming: boolean;
 }
 
 /** The `n`th thing that was typed. `went`: it was sent on this connection, and may have arrived. `blind`: the terminal asked for a password by the time the line was back, and this may be it. */
@@ -69,7 +71,7 @@ export class TerminalConnection {
   #socket: WebSocket | null = null;
   /** The PC has said its first word on this connection: what it is told before that would come out of turn. */
   #greeted = false;
-  #line: Line = { state: "opening", since: Date.now(), held: null, secret: false, unsure: null, types: true, caught: false };
+  #line: Line = { state: "opening", since: Date.now(), held: null, secret: false, unsure: null, types: true, caught: false, confirming: false };
   #changed = new Set<() => void>();
   #closed = false;
 
@@ -117,6 +119,7 @@ export class TerminalConnection {
 
   /** Bytes the PC has said to have typed, and what came after them. */
   #typed = 0;
+  #confirming: ReturnType<typeof setTimeout> | undefined;
   #typing: Typed[] = [];
   /** What the person is asked about, in the order in which it was typed. */
   #held: Typed[] = [];
@@ -330,7 +333,7 @@ export class TerminalConnection {
     window.removeEventListener("online", this.#back);
     document.removeEventListener("visibilitychange", this.#look);
     for (const comes of COMES) window.removeEventListener(comes, this.#front);
-    for (const timer of [this.#retry, this.#quiet, this.#telling, this.#deciding]) clearTimeout(timer);
+    for (const timer of [this.#retry, this.#quiet, this.#telling, this.#deciding, this.#confirming]) clearTimeout(timer);
     this.#socket?.close(1000);
     return asText(left.flatMap(({ bytes, secret, blind }) => secret || blind ? [] : [bytes]));
   }
@@ -364,6 +367,7 @@ export class TerminalConnection {
     if (this.#line.state !== "live") return;
     this.#meant = false;
     this.#stood = -1;
+    this.#confirmed();
     this.#show({ state: "lost", since: Date.now() });
   }
   #lost(socket: WebSocket): void {
@@ -527,10 +531,21 @@ export class TerminalConnection {
       more -= first.bytes.length;
       this.#typing.shift();
     }
+    if (this.#confirming !== undefined && !this.#typing.some((part) => part.went && !isMouse(part.bytes))) this.#confirmed();
+  }
+
+  #confirmed(): void {
+    clearTimeout(this.#confirming);
+    this.#confirming = undefined;
+    if (this.#line.confirming) this.#show({ confirming: false });
   }
 
   #send(typed: Typed): void {
     typed.went = true;
+    // A quick echo should not redraw the pane on each key. Further keys never put off this notice.
+    if (!isMouse(typed.bytes)) this.#confirming ??= setTimeout(() => {
+      if (this.#line.state === "live" && this.#typing.some((part) => part.went && !isMouse(part.bytes))) this.#show({ confirming: true });
+    }, 400);
     this.#socket?.send(typed.bytes);
     this.#timed();
     this.#listen();
