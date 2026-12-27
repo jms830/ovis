@@ -1753,7 +1753,7 @@ export const TERMINAL_WAYS: Ways = {
     await shows(page, "J".repeat(12));
     const [, top] = await drawnAt(page, "I".repeat(12)), [, below] = await drawnAt(page, "J".repeat(12)), high = below - top;
     // over it, under it and beside it, also close to the edge of a row
-    for (const [row, by] of [[9, 0], [9, high * .4], [11, high * 2 - high * .4], [11, high * 2], [10, high]] as const) for (const column of [7, 5]) {
+    for (const [row, by] of [[9, 0], [9, high * .4], [11, high * 2 - high * .4], [11, high * 2], [10, high]] as const) for (const column of [5, 7]) {
       const { x, width } = (await page.locator(".pane-canvas .xterm-screen").boundingBox())!;
       terminal.typed = "";
       await page.touchscreen.tap(x + (column - .5) * width / 40, top + by);
@@ -1763,6 +1763,15 @@ export const TERMINAL_WAYS: Ways = {
       // the second of two within half a second marks a word
       await Bun.sleep(600);
     }
+    // which holds for the very first one
+    await page.reload();
+    await shows(page, "J".repeat(12));
+    await until(async () => (await page.locator("textarea.xterm-helper-textarea").boundingBox())!.width > 1);
+    const { x: left, width: wide } = (await page.locator(".pane-canvas .xterm-screen").boundingBox())!;
+    terminal.typed = "";
+    await page.touchscreen.tap(left + 4.5 * wide / 40, top);
+    await until(() => /\p{Cc}\[<0;\d+;\d+m/u.test(terminal.typed));
+    equal(/\p{Cc}\[<0;(\d+;\d+)M/u.exec(terminal.typed)![1], "5;9");
     // the menu of a mouse has the field to paste into
     const [atX, atY] = await drawnAt(page, "A".repeat(12)), field = page.locator("textarea.xterm-helper-textarea"), hits = (): Promise<string> => field.evaluate((field) => getComputedStyle(field).pointerEvents);
     equal(await hits(), "none");
