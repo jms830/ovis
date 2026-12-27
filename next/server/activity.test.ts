@@ -189,3 +189,56 @@ it("falls back to the OmO prompt without mistaking reflection or scrollback for 
   screen(readFileSync(join(import.meta.dir, "../agents/omo/recordings/5.1.188-working-56.ansi"), "utf8"), false);
   expect((await read()).status).toBe("working");
 });
+
+it("keeps an active OmO run working while waiting for a human, then recognizes a pause", async () => {
+  const { add, user, read } = follow("omo");
+  user();
+  add({ type: "custom", customType: "session-lifecycle", data: { state: "waiting_human", runActive: true } });
+  expect((await read(53_000)).status).toBe("working");
+  add({ type: "custom", customType: "session-lifecycle", data: { state: "paused", runActive: false } });
+  expect((await read(2_000)).status).toBe("done");
+});
+
+it("lets the OmO lifecycle end a retry and still reports a terminal failure", async () => {
+  const { add, life, user, read } = follow("omo");
+  const reply = (stopReason: string): void => add({ type: "message", message: { role: "assistant", stopReason, content: [], ...stopReason === "error" && { errorMessage: "Limit" } } });
+  user();
+  life("running");
+  reply("error");
+  expect((await read(147_000)).status).toBe("working");
+  reply("stop");
+  expect((await read(2_000)).status).toBe("working");
+  life("waiting_background");
+  const done = await read(2_000);
+  expect([done.status, done.failed, done.continued]).toEqual(["done", undefined, undefined]);
+  user();
+  life("running");
+  reply("error");
+  life("waiting_human");
+  expect(await read(2_000)).toMatchObject({ status: "done", failed: true, said: "Limit" });
+});
+
+it("keeps a proven finish and its read mark through a moment without proof", async () => {
+  const { screen, life, user, read, seen } = follow("omo");
+  user();
+  life("waiting_background");
+  const end = await read(2_000);
+  expect(end.status).toBe("done");
+  screen("Menu", false);
+  expect(await read(3_000)).toEqual(end);
+  await seen(end.since!);
+  screen("", true);
+  expect(await read(3_000)).toEqual({ ...end, status: "idle" });
+});
+
+for (const id of ["agy", "omo"] as const) it(`respects a new undated herdr completion before the first ${id} reply`, async () => {
+  const { user, life, screen, read } = follow(id, "herdr");
+  user();
+  if (id === "omo") life("running", "", 0);
+  expect((await read()).status).toBe("working");
+  screen(id === "agy" ? "────────────\n>\n────────────\n? for shortcuts" : "────────────\n❯\n────────────\n(😺 OmO Native by Q Kim) done");
+  expect((await read(3_100, "done", "two")).status).toBe("done");
+  expect((await read(60_000, "idle", "three")).status).toBe("idle");
+  user();
+  expect((await read(1_000, "working", "four")).status).toBe("working");
+});
