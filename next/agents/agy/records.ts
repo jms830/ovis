@@ -184,7 +184,7 @@ function activity(line: Json): Told[] {
   if (status === "CANCELED" || (status === "ERROR" && /: user denied permission\b/.test(error))) return [{ type: "activity", working: false, at }];
   if (type === "PLANNER_RESPONSE") {
     if (status === "ERROR") return [{ type: "activity", working: false, failed: true, at }];
-    if (status === "DONE") return [{ type: "activity", working: !!tool_calls?.length || !String(content ?? "").trim(), at }];
+    if (status === "DONE") return [{ type: "activity", working: !!tool_calls?.length, at }];
   }
   return [];
 }

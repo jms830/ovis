@@ -276,7 +276,7 @@ it("reads macOS presence locks from lsof -Fn, shares in-flight calls, keeps answ
   } finally { forgetPresenceCache(); }
 });
 
-it("ends a bare compact at its checkpoint, while an empty planner reply keeps working", async () => {
+it("ends a bare compact at its checkpoint, while a normal empty planner reply ends", async () => {
   const compact = async (...lines: Json[]): Promise<boolean[]> => {
     const file = join(folder, crypto.randomUUID());
     writeFileSync(file, [{ type: "USER_INPUT", status: "DONE", content: "/compact" }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(""));
@@ -284,5 +284,5 @@ it("ends a bare compact at its checkpoint, while an empty planner reply keeps wo
     return [work.activity?.working === true, work.activity?.source === "checkpoint"];
   };
   expect(await compact({ type: "CHECKPOINT", status: "DONE", created_at: "2026-12-24T03:19:26Z" })).toEqual([false, true]);
-  expect(await compact({ type: "PLANNER_RESPONSE", status: "DONE", content: "" })).toEqual([true, false]);
+  expect(await compact({ type: "PLANNER_RESPONSE", status: "DONE", content: "" })).toEqual([false, false]);
 });

@@ -62,6 +62,7 @@ export class Work {
       if (item.source === "lifecycle" || item.source === "waiting") this.#lifecycle = true;
       if (item.source === "reply") {
         this.#replyFailed = item.failed === true;
+        if (!item.working && this.#promptText === "/compact") item = { ...item, working: true };
         if (this.#lifecycle && !item.working) return;
       }
       if (item.wake) this.#replyFailed = false;
