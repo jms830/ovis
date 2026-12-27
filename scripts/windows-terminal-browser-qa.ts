@@ -112,6 +112,8 @@ try {
       await page.keyboard.insertText(start);
       for (let length = 1; length <= word.length; length++) await cdp.send("Input.imeSetComposition", { text: word.slice(0, length), selectionStart: length, selectionEnd: length });
       await cdp.send("Input.insertText", { text: word });
+      // the engine sends a finished word a moment later, and a keyboard names a key before what follows it, which insertText does not
+      await page.locator("section.terminal [data-commits-pending]").waitFor({ state: "detached" });
       await page.keyboard.insertText(end);
       await page.keyboard.press("Enter");
       assert.equal(await answered(composed.path, "PowerShell runs the composed line"), word);
