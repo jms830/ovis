@@ -18,8 +18,10 @@ const STEPS = 100, ENDED = 10;
 type Call = Extract<Told, { type: "call" }>;
 type Kind = Pick<Call, "apart" | "until"> & Pick<Task, "kind" | "model">;
 
+/** With these an agent waits for a person. */
+const ASKS = /^(?:ask(?:_?user)?(?:_?question)?|question|clarify|request_(?:user_input|permissions)|exit_?plan_?mode)$/i;
 /** What a tool starts, by the names the agents give theirs. */
-const KINDS = [["helper", /^(?:agent|task|subagent|spawn_agent)$/i], ["monitor", /^monitor$/i], ["workflow", /^workflow$/i], ["command", /bash|shell|exec|command|terminal/i]] as const;
+const KINDS = [["helper", /^(?:agent|task|subagent|spawn_agent|invoke_subagent)$/i], ["monitor", /^monitor$/i], ["workflow", /^workflow$/i], ["command", /bash|shell|exec|command|terminal/i]] as const;
 const kindOf = (tool: string): Pick<Task, "kind"> => { const kind = KINDS.find(([, names]) => names.test(tool))?.[0]; return kind ? { kind } : {}; };
 
 /** Follows what a record tells, one after the other, for what an agent has started, and for the plan it keeps. */
@@ -50,7 +52,7 @@ export class Work {
   goal: Goal | undefined;
   /** For how long it was at the turns that are over, and from when to when at the last one. */
   #worked = 0;
-  #at: { from: number; to: number } | null = null;
+  #at: { from: number; to: number; asks?: boolean } | null = null;
   /** All that was ever said is told. */
   readonly whole: boolean;
 
@@ -68,7 +70,7 @@ export class Work {
     else if (item.type === "answer") this.#answered(item);
     else if (item.type === "began") { if (!item.by || this.#calls.get(item.by.call)?.name === item.by.name) for (const { id, title, ...kind } of item.tasks) this.#began(id, title, item.at, kind); }
     else if (item.type === "ended") for (const id of item.background === null ? [...this.#tasks.keys()] : [item.background]) this.#ended(id, item);
-    else if (item.type === "goal") this.goal = item.goal ?? undefined;
+    else if (item.type === "goal") this.goal = typeof item.goal !== "string" ? item.goal ?? undefined : this.goal && { ...this.goal, state: item.goal };
     else if (item.type === "wakes") { this.#wakes = item.at; this.#rings = item.at ?? 0; }
     else if (item.type === "schedule") { if (item.off) this.#schedules.delete(item.id); else this.#schedules.set(item.id, item.at); }
     else if (item.type === "queued") {
@@ -93,12 +95,14 @@ export class Work {
     } else if (item.type === "user" && /^(?:\/|! )/.test(item.text)) this.#read(item.text);
   }
 
-  /** A turn lasts from what began it to the last that was said or done in it: nobody works between two of them. */
+  /** A turn lasts from what began it to the last that was said or done in it: nobody works between two of them, nor while a person is asked. */
   #clock(item: Told): void {
     const begins = beginsTurn(item) && (!this.steers || this.#over);
-    if (begins || item.type === "over") { this.#worked = this.worked; this.#at = null; }
+    const rests = (): void => { this.#worked = this.worked; this.#at = null; };
+    if (begins || item.type === "over") rests();
     if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
-    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at) };
+    if (this.#at?.asks && item.at > this.#at.to) rests();
+    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: item.type === "call" && ASKS.test(item.name) };
   }
   get worked(): number { return this.#worked + (this.#at ? this.#at.to - this.#at.from : 0); }
 

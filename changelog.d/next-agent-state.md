@@ -10,3 +10,6 @@
   and cancel a task that this one gave away.
 - The new screens read conversations of OpenCode 1.x, and answer the questions of Pi's `questionnaire` extension on a
   card.
+- The line for a compacted conversation in the new screens says again how many tokens it took before and after, where
+  the agent's record has both numbers.
+- A question of OpenCode that needs no answer can be skipped in the new screens, where it asks several together.

@@ -15,8 +15,9 @@ export function dialogOn(screen: Screen): Dialog | null {
   const plain = screen.split("\x1b_").map((part, at) => at === 0 ? part : part.slice(part.indexOf("\x07") + 1)).join("");
   const raw = plain.split(/\r?\n/), lines = linesOf(plain);
   const end = lines.findLastIndex((line) => RULE.test(line)), top = lines.findLastIndex((line, at) => at < end && line === lines[end]), columns = Bun.stringWidth(lines[end] ?? "");
-  // under it stand only the folder, the counts and what extensions say
-  if (top < 0 || lines.slice(end + 1).filter(Boolean).length > 5) return null;
+  // under it stand only the folder, the counts and what an extension says of itself: under anything else it is an old one
+  const [folder, counts, ...rest] = lines.slice(end + 1).filter(Boolean);
+  if (top < 0 || (folder !== undefined && !(/^(?:[~/]|[A-Za-z]:[\\/])/.test(folder) && /(?:\d%|\?)\/\d/.test(counts ?? "") && rest.length < 2))) return null;
   let body = lines.slice(top + 1, end);
   while (body.at(-1) === "") body.pop();
   const keys = body.lastIndexOf("") + 1, hint = joined(body.slice(keys));
@@ -42,14 +43,15 @@ export function dialogOn(screen: Screen): Dialog | null {
   for (const line of list.slice(Math.max(first, 0))) {
     const [, pointer, number, label] = ROW.exec(line) ?? [];
     if (label !== undefined && Number(number) === rows.length + 1) { if (pointer === ">") cursor = rows.length; rows.push({ label, more: [] }); }
-    // of a name that takes two lines nobody can tell where it was parted
     else if (rows.length > 0 && /^ {5}\S/.test(line)) rows.at(-1)!.more.push(line);
+    else if (rows.length > 0 && rows.at(-1)!.more.length === 0 && /^ {2}\S/.test(line)) rows.at(-1)!.label = joined([rows.at(-1)!.label, line], /* a wide letter leaves the last column free */ columns - 6);
     else return null;
   }
-  const text = unwrapped(list.slice(0, Math.max(first, 0)).filter(Boolean), columns).join("\n"), write = rows.at(-1)?.label.replace(/ ✎$/, "") === WRITE;
+  const text = unwrapped(list.slice(0, Math.max(first, 0)).filter(Boolean), columns).join("\n"), /* pi says nothing under its own line: one with words there is an option of that name */ write = rows.at(-1)?.label.replace(/ ✎$/, "") === WRITE && rows.at(-1)!.more.length === 0;
   if (first < 0 || cursor < 0 || !text || (editor >= 0 && !(write && cursor === rows.length - 1))) return null;
   const own = editor < 0 ? null : drawn.slice(1, -1).map((line) => line.trim()).join("\n").trim(), options = write ? rows.slice(0, -1) : rows;
-  const asked: Asked = { text, about: null, many: false, write, prose: true, ...tabs && tabs.name.replace(/^[□■] /, "") && { topic: tabs.name.replace(/^[□■] /, "") }, ...place, options: options.map(({ label, more }, at) => ({ id: String(at + 1), label, detail: joined(more) || null })) };
+  const { back, ...at } = place as { place?: string; back?: string };
+  const asked: Asked = { text, about: null, many: false, write, prose: true, ...tabs && tabs.name.replace(/^[□■] /, "") && { topic: tabs.name.replace(/^[□■] /, "") }, ...at, .../* in the editor that key moves the cursor */ own === null && back ? { back } : {}, options: options.map(({ label, more }, at) => ({ id: String(at + 1), label, detail: joined(more) || null })) };
   return { asked, cursor, own, press: (answer) => press(answer, { options: options.length, write, cursor, own }) };
 }
 

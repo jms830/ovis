@@ -431,7 +431,7 @@ function Talks({ pc, folder, maybe, sought, onPick }: { pc: PcView; folder: stri
   // where one is open changes with the panes
   const panes = [...pc.entities.values()].flatMap((one) => one.kind === "pane" ? [`${one.id} ${one.agent?.id}`] : []).join();
   const answer = useAnswer<Conversations>(pc, talksIn(folder), panes), every = answer?.conversations ?? [], some = every.length > 0, [by, setBy] = useState<string | null>(null), [words, find] = useState(""),
-    agents = [...new Map(every.map(({ agent }) => [agent.id, agent])).values()], letters = words.trim().toLowerCase(), found = every.filter(({ agent, title, first = "" }) => (by === null || agent.id === by || !agents.some(({ id }) => id === by)) && `${title}\n${first}`.toLowerCase().includes(letters)), [open, setOpen] = useState(sought);
+    agents = [...new Map(every.map(({ agent }) => [agent.id, agent])).values()], letters = words.trim().toLowerCase(), found = every.length < 2 ? every : every.filter(({ agent, title, first = "" }) => (by === null || agent.id === by || !agents.some(({ id }) => id === by)) && `${title}\n${first}`.toLowerCase().includes(letters)), [open, setOpen] = useState(sought);
   if (!some) return sought && <p className="text-sm text-dim" role="status">{answer ? t.nothingFound : WORDS.readingSessions}</p>;
   // in the form of new work they take one line until somebody wants them
   return <section className="flex min-w-0 flex-col gap-1">

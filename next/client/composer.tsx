@@ -78,8 +78,8 @@ export type Back = NonNullable<Extract<Receipt, { result: "delivered" }>["back"]
 /** The question above the box, which then takes its answer: a number, or words where the question takes some. */
 interface Asked { question: Question; answered: Sent | undefined; answer: (options: string[], text: string | null) => void }
 
-/** As two names are compared: in one form of its letters, without what no page draws, and without the "(Recommended)" that the card shows beside one. */
-const plainly = (name: string): string => name.normalize("NFKC").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/^\s*\(recommended\)\s+|\s*\(recommended\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+/** As two names are compared: as the card draws them, without the signs of Markdown and what no page draws, and without the "(Recommended)" that it shows beside one. */
+const plainly = (name: string): string => name.normalize("NFKC").replace(/(\*\*|\*|`)(?=\S)(.+?)\1/g, "$2").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/^\s*\(recommended\)\s+|\s*\(recommended\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
 /** The options that `text` names, by the whole name of one or else by their numbers, or null when it is something else. A name that several have is none. */
 function numbered({ options, many }: Question, text: string): string[] | null {
   const named = options.filter(({ label }) => plainly(label) === plainly(text));

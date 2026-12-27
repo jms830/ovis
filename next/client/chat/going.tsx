@@ -19,7 +19,7 @@ import { spent, t } from "./words.ts";
 /** So long at least between two looks, as an agent at work writes all the time; and until the next one where no answer came. */
 const PAUSE_MS = 2_000, AGAIN_MS = 10_000, PATIENCE_MS = 20_000;
 
-/** What goes on there, read again when the record has grown or the agent does something else, as long as `asks`; null where nobody knows, as from an Ovis of before. With `steps` also what its helpers do now, of which nothing says that it is another. Nor does anything say how it stands with what was handed to another pane. The second one has it read now. */
+/** What goes on there, read again when the record has grown or the agent does something else, as long as `asks`; null where nobody knows, as from an Ovis of before. With `steps` also what its helpers do now, of which nothing says that it is another. Nor does anything say that a task was handed to another pane, or how it stands with that: who wants to know has it asked now and then. The second one has it read now. */
 function useWork(at: string, { chat, status, background }: Pane, asks: boolean, steps: boolean): [Work | null, () => void] {
   const [work, setWork] = useState<Work | null>(null), look = useRef(() => {});
   useEffect(() => () => setWork(null), [at]);
@@ -38,8 +38,8 @@ function useWork(at: string, { chat, status, background }: Pane, asks: boolean, 
       // one that does not know what is asked will not learn it on the way
       if (told === null) return;
       if (!told || (steps && told.tasks.some((task) => task.talks && goesOn(task)))) wanted = true;
-      const hands = told?.handed?.some(isOpen);
-      timer = setTimeout(() => { busy = false; if (wanted) void read(); else if (hands) timer = setTimeout(() => void read(), steps ? 0 : AGAIN_MS); }, told ? PAUSE_MS : AGAIN_MS);
+      const some = told?.handed?.some(isOpen);
+      timer = setTimeout(() => { busy = false; if (wanted) void read(); else if (settings.handed) timer = setTimeout(() => void read(), steps && some ? 0 : AGAIN_MS); }, told ? PAUSE_MS : AGAIN_MS);
     };
     look.current = () => { if (busy) wanted = true; else void read(); };
     return () => { over.abort(); clearTimeout(timer); look.current = () => {}; };
@@ -49,6 +49,8 @@ function useWork(at: string, { chat, status, background }: Pane, asks: boolean, 
 }
 /** Whoever gave it away still waits for it. */
 const isOpen = ({ ended }: Handed): boolean => ended === null;
+
+const totalOf = ({ worked, whole, bytes: size }: NonNullable<Work["spent"]>): string => `${more.worked(spent(worked), whole)} · ${more.transcript(bytes(size))}`;
 
 type State = Task["state"] | Step["state"];
 /** Where the conversation of a helper is shown. */
@@ -64,12 +66,13 @@ export function Going({ address, pane, seen, live }: { address: string; pane: Pa
   const its = encodeURIComponent(pane.id), [open, setOpen] = useState(false);
   const at = `${address}/v1/panes/${its}`, [work, again] = useWork(at, pane, useShown() && seen && live, open);
   const { tasks, plan, pages = [], goal, spent: long, handed = [] } = work ?? { tasks: [], plan: [] }, some = tasks.length + plan.length + handed.length > 0 || goal !== undefined;
-  const listed = settings.artifacts && pages.length > 0;
+  const listed = settings.artifacts && pages.length > 0, total = long && long.worked > 0 && totalOf(long);
   return <>
     {some && <Beside {...{ tasks, plan, goal, handed, at, again }} spent={long} paneAt={(id) => `${HOME}${address}/pane/${encodeURIComponent(id)}`} pane={pane} seen={seen} tight={listed} talkOf={(task) => `${HOME}${address}/pane/${its}/helper/${encodeURIComponent(task)}`} onOpen={setOpen} />}
     {listed && <Chip label={more.pages} says={more.pagesOf(pages.length)} look={`text-dim hover:bg-hover ${some ? "@max-[17.5rem]:hidden" : ""}`} seen={seen} inside={(ref) => <Pages ref={ref} pages={pages} />}>
       <AppWindow size={14} className="flex-none" /><span><span className="@min-[28rem]:hidden">{pages.length}</span><span className="hidden @min-[28rem]:inline">{more.pagesOf(pages.length)}</span></span></Chip>}
-    {long && long.worked > 0 && <span className="hidden flex-none text-xs text-dim tabular-nums @min-[44rem]:inline" title={`${more.worked(spent(long.worked), long.whole)} · ${more.transcript(bytes(long.bytes))}`}>{spent(long.worked)} · {bytes(long.bytes)}</span>}
+    {total && <span className="hidden flex-none text-xs text-dim tabular-nums @min-[44rem]:inline" title={total}>{spent(long.worked)} · {bytes(long.bytes)}</span>}
+    {total && !some && <Chip label={total} says={total} look={`text-dim hover:bg-hover @min-[44rem]:hidden ${listed ? "@max-[24rem]:hidden" : ""}`} seen={seen} inside={(ref) => <div ref={ref} tabIndex={-1} className={LIST}><p className="px-2 py-2 text-sm tabular-nums">{total}</p></div>}><Clock size={14} className="flex-none" />{spent(long.worked)}</Chip>}
   </>;
 }
 
@@ -141,7 +144,7 @@ function All({ ref, tasks, plan, goal, handed, spent: long, at, again, paneAt, d
         <h3 className={HEAD}>{more.handed}</h3>
         <ul>{handed.map((task) => <Hand key={task.id} task={task} at={at} again={again} href={paneAt(task.pane)} close={close} />)}</ul>
       </section>}
-      {long && long.worked > 0 && <p className="mt-1 flex items-center gap-1.5 border-t border-hair px-2 pt-2 pb-1 text-xs text-dim tabular-nums"><Clock size={13} className="flex-none" />{more.worked(spent(long.worked), long.whole)} · {more.transcript(bytes(long.bytes))}</p>}
+      {long && long.worked > 0 && <p className="mt-1 flex items-center gap-1.5 border-t border-hair px-2 pt-2 pb-1 text-xs text-dim tabular-nums"><Clock size={13} className="flex-none" />{totalOf(long)}</p>}
     </div>
   );
 }

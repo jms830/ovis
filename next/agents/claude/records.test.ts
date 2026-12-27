@@ -245,6 +245,13 @@ it("knows which of a person's words Claude has not read yet, and which tools hav
   expect(await left(out("two"), taken)).toEqual([]);
 });
 
+it("tells how much shorter a conversation became, where its record says it", async () => {
+  const boundary = (more: Json): Json => line({ type: "system", subtype: "compact_boundary", content: "Conversation compacted", compactMetadata: { trigger: "auto", ...more } }), summary = (uuid: string): Json => user("The gist", { uuid, isCompactSummary: true });
+  expect((await shown(boundary({ preTokens: 371_576, postTokens: 18_093, preservedSegment: { anchorUuid: "s1" } }), user("between", { isMeta: true }), summary("s1"), boundary({ preTokens: 160_000 }), summary("s2"))).notes)
+    .toMatchObject([{ of: "summary", tokens: { before: 371_576, after: 18_093 } }, { of: "summary" }]);
+  expect((await shown(summary("s3"))).notes[0]).not.toHaveProperty("tokens");
+});
+
 it("takes the word that there is no such command for what the command printed", async () => {
   expect((await shown(line({ type: "system", subtype: "informational", content: "Unknown command: /cmpt. Did you mean /copy?" }))).notes).toMatchObject([{ of: "output" }]);
 });
@@ -275,4 +282,8 @@ it("tells what Claude wrote for whoever comes back, without how that is turned o
   expect((await records.read(file))!.entries.filter(({ type }) => type === "note")).toMatchObject([{ of: "recap", text: "It is done. Next: push it." }]);
   const { worked, whole } = await records.work!(file, true);
   expect({ worked, whole }).toEqual({ worked: 78_000, whole: true });
+  // nobody works while a person is asked
+  const other = join(folder, `${crypto.randomUUID()}.jsonl`), asked = line({ type: "assistant", timestamp: at(10), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }] } });
+  writeFileSync(other, [asks(0), asked, answers(3_610), line({ type: "assistant", timestamp: at(3_620), message: { stop_reason: "end_turn", content: [{ type: "text", text: "All of it." }] } })].map((value) => `${JSON.stringify(value)}\n`).join(""));
+  expect((await records.work!(other, true)).worked).toBeLessThan(21_000);
 });

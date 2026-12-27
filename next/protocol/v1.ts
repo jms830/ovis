@@ -28,10 +28,10 @@ export type Look = z.infer<typeof Look>;
 /**
  * POST /v1/panes/:pane/answer. `options` in the order they were chosen, `text` where the question takes one. With `screen`,
  * for a dialog that cannot be read: one of the `KEYS`, or else `text`, which goes in without Enter; and only while the
- * terminal shows the screen of this `id` still. With `back` it is no answer: the question before this one is to come again.
+ * terminal shows the screen of this `id` still. With `back` it is no answer: the question before this one is to come again; with `skip` the next one, without an answer to this.
  * `over`: what the question was `given` where this was chosen. Its text may go; any other stays, and with it the question.
  */
-export const Answer = z.object({ request, question: id, options: z.array(id), text: z.nullable(z.string()), screen: z.optional(id), back: z.optional(z.literal(true)), over: Question.shape.given });
+export const Answer = z.object({ request, question: id, options: z.array(id), text: z.nullable(z.string()), screen: z.optional(id), back: z.optional(z.literal(true)), skip: z.optional(z.literal(true)), over: Question.shape.given });
 export const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "up", "down", "left", "right", "space", "tab", "esc", "enter"] as const;
 export type Answer = z.infer<typeof Answer>;
 
@@ -123,8 +123,9 @@ export const Entry = z.discriminatedUnion("type", [
    *   cut      the program ended in the middle of the turn, of which nothing more comes
    *   recap    what the agent wrote for whoever comes back after a while: what was done, and what comes next
    * `limit`: what the account may use up is used up, until it `opens` again; null where nothing says when.
+   * `tokens`: of a summary, how many the conversation took before it and after it, where its record says both.
    */
-  z.object({ type: z.literal("note"), id, at: z.nullable(time), text: z.string(), failed: z.optional(z.literal(true)), of: z.optional(word(["session", "task", "summary", "output", "stop", "cut", "recap"], undefined)), title: z.optional(z.string()), ended: z.optional(word(["failed", "cancelled"], "failed")), limit: z.optional(z.object({ opens: z.nullable(time) })) }),
+  z.object({ type: z.literal("note"), id, at: z.nullable(time), text: z.string(), failed: z.optional(z.literal(true)), of: z.optional(word(["session", "task", "summary", "output", "stop", "cut", "recap"], undefined)), title: z.optional(z.string()), ended: z.optional(word(["failed", "cancelled"], "failed")), limit: z.optional(z.object({ opens: z.nullable(time) })), tokens: z.optional(z.object({ before: z.number(), after: z.number() })) }),
 ]);
 export type Entry = z.infer<typeof Entry>;
 /** The entries of a chat. One this version does not know stands there as a note, with its text where it has one. */

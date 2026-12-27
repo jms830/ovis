@@ -65,6 +65,12 @@ it("reads the questions of pi's own example extension, and answers them: one, ow
   expect(question(at("multi-first"))).toMatchObject({ topic: "Scope", place: "1/2" });
   expect(question(at("multi-second"))).toMatchObject({ topic: "Verification", place: "2/2", back: "left", write: false });
   expect(question(at("review"))).toMatchObject({ sends: true, about: "Scope: Small compatibility fix\nVerification: Focused tests" });
+  expect(question(at("long-tabs-first"))).toMatchObject({ options: [{ label: "连续不断的中文答案需要在很窄的终端中自动换行并且保持正确的选项编号", detail: "Reuse the existing prompt card and guarded answer route." }, { label: "Larger follow-up" }] });
+  // pi's own two lines may stand under it, and nothing else: then it is an old one
+  expect(question(`${at("single")}\n~/shop\n0.0%/200k (auto)`)).toEqual(question(at("single")));
+  for (const under of ["Done.", "$ ls", "~/shop\n> next"]) expect(question(`${at("single")}\n${under}`)).toBeNull();
+  // an option of the same name, which its Enter would take
+  expect(question(at("single").replace("3. Type something.\x1b[0m\n", "3. Type something.\x1b[0m\n     A line of your own.\n"))).toMatchObject({ write: false, options: [{}, {}, { label: "Type something.", detail: "A line of your own." }] });
   // nothing would come of its Enter
   expect(question(at("review-missing"))).toBeNull();
   expect(press(at("single"), option("1"))).toMatchObject({ key: "enter", last: true });

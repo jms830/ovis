@@ -86,8 +86,8 @@ const GOAL = /^<codex_internal_context source="user_goal">\s*(?:User set the goa
 function goalOf(text: string, at: number | null): Told[] | undefined {
   const [is, set, status, cleared] = GOAL.exec(text) ?? [];
   if (!is) return undefined;
-  if (cleared || status === "paused") return [{ type: "note", at, text: cleared ? "Goal cleared" : "Goal paused" }, ...cleared ? goalIn(null) : []];
-  if (status) return status === "active" ? [{ type: "user", at, text: "/goal resume", files: [] }] : [];
+  if (cleared || status === "paused") return [{ type: "note", at, text: cleared ? "Goal cleared" : "Goal paused" }, { type: "goal", goal: cleared ? null : "paused" }];
+  if (status) return status === "active" ? [{ type: "user", at, text: "/goal resume", files: [] }, { type: "goal", goal: "active" }] : [];
   // one that was left out stands in the event after it
   try { return [{ type: "user", at, text: `/goal ${JSON.parse(set!) as string}`, files: [] }]; } catch { return []; }
 }

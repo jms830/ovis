@@ -102,7 +102,7 @@ function firstRows(store: Database, id: string, undone: string | undefined, fold
   return (from, to, most) => store.query<Row, [string, number, number, number, number, number]>(`${ROW} AND m.time_created >= ? AND m.time_created <= ? AND seq >= ? AND seq < ? ORDER BY m.time_created DESC, m.id DESC LIMIT ?`)
     .all(id, Math.floor(from / TIES), Math.min(to, end, Number.MAX_SAFE_INTEGER) / TIES, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(({ id: message, seq, data }) => {
       const parts = store.query<{ data: string }, [string]>("SELECT data FROM part WHERE message_id = ? ORDER BY time_created, id").all(message).map((part) => JSON.parse(part.data) as Json);
-      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder } };
+      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder, ...parts.length === 0 && { bare: true } } };
     });
 }
 
@@ -128,6 +128,8 @@ function conversation<Result>(record: string, read: (rows: Rows, undone: string 
   ).all(id, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(line), undone);
 }
 
+/** The answer being written, which is read again, as is a message of OpenCode 1 whose words come a moment after it. */
+const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : value["bare"] === true && behind.length < 2;
 /** The answer being written stands in one of the last rows, before what was sent meanwhile. */
 const markOf = (rows: Rows): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
 
@@ -136,8 +138,7 @@ export const records: Records = {
   read: (record, from = {}) => Promise.resolve(conversation(record, (rows) => {
     const page = (lines: readonly Line[], before: string | null, next = 0, seen = -1): Stretch => {
       const last = lines.at(-1), told = stretch(lines, tell, before, last?.end ?? next, rowsBefore(lines, tell, rows, from));
-      // the answer still being written is read again
-      const writing = last?.value["type"] === "assistant" && !last.value["time"]?.completed ? last.at : Infinity;
+      const writing = lines.slice(-2).find((line, at, few) => line === last ? isWritten(line, []) : line.value["bare"] && isWritten(line, few.slice(at + 1)))?.at ?? Infinity;
       return { ...told, after: `${Math.min(Number(told.after), writing)}.${last?.at ?? seen}` };
     };
     if ("after" in from) {
@@ -165,7 +166,7 @@ export const records: Records = {
       if (whole || most >= ROWS || begunIn(lines.flatMap(({ value }) => tell(value)), true)) break;
     }
     // a row that is still written comes again, and what stands behind it with it
-    const open = lines.findIndex(({ value }, at) => value["type"] === "assistant" && !value["time"]?.completed && !lines.slice(at + 1).some(({ value }) => /^(?:assistant|user)$/.test(value["type"])));
+    const open = lines.findIndex((line, at) => isWritten(line, lines.slice(at + 1)));
     const work = last?.work ?? new Work(whole, true);
     for (const { value } of open < 0 ? lines : lines.slice(0, open)) for (const item of tell(value)) work.take(item);
     if (followed.size > 200) followed.clear();
@@ -185,6 +186,14 @@ export const records: Records = {
     return { given: call.input, answer: answer?.type === "answer" ? answer.text : null };
   })),
   mark: async (record) => conversation(record, markOf),
+  first(record) {
+    const cut = record.lastIndexOf("#"), id = record.slice(cut + 1);
+    using store = new Database(record.slice(0, cut), { readonly: true });
+    const seq = isFirst(store) ? store.query<{ at: number }, [string]>(`SELECT time_created * ${TIES} AS at FROM message WHERE session_id = ? ORDER BY time_created LIMIT 1`).get(id)?.at : store.query<{ at: number }, [string]>("SELECT seq AS at FROM session_message WHERE session_id = ? AND type = 'user' ORDER BY seq LIMIT 1").get(id)?.at;
+    const said = seq === undefined ? undefined : conversation(record, (rows) => rows(seq, seq + (isFirst(store) ? TIES : 1), -1)).flatMap(({ value }) => tell(value)).find((item) => item.type === "user");
+    // a command that somebody began with says nothing of what it is about
+    return Promise.resolve(said && "text" in said && /^\s*[^\s/!]/.test(said.text) ? titled(said.text) : null);
+  },
   about(record) {
     const cut = record.lastIndexOf("#"), resume = record.slice(cut + 1);
     using store = new Database(record.slice(0, cut), { readonly: true });

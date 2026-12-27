@@ -110,6 +110,15 @@ it("gives nobody the words that Codex tells the model in their place, and them w
   ]);
 });
 
+it("tells how it stands with a goal, also where only its words to the model say that", async () => {
+  const file = join(folder, "goal.jsonl"), says = (text: string): string => lined("response_item", { type: "message", role: "user", content: [{ type: "input_text", text: `<codex_internal_context source="user_goal">\n${text}\n</codex_internal_context>` }] });
+  const goal = async (more: string): Promise<unknown> => { appendFileSync(file, more); return (await records.work!(file, true)).goal; };
+  expect(await goal(event("thread_goal_updated", 0, { goal: { objective: "All tests pass", status: "active" } }))).toEqual({ text: "All tests pass", state: "active" });
+  expect(await goal(says('User set goal status: "paused".'))).toEqual({ text: "All tests pass", state: "paused" });
+  expect(await goal(says('User set goal status: "active".'))).toEqual({ text: "All tests pass", state: "active" });
+  expect(await goal(says("User cleared the goal."))).toBeUndefined();
+});
+
 it("reads a heartbeat that never ends at once", async () => {
   const file = join(folder, "open.jsonl"), from = performance.now();
   writeFileSync(file, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `<heartbeat><instructions>${"\n".repeat(20_000)}</heartbeat>` }] } })}\n`);

@@ -147,8 +147,13 @@ it("reads a conversation of OpenCode 1, whose messages have their words in rows 
   const next = (await records.read(record, { after: first.after }))!;
   expect(next.entries).toMatchObject([{ text: "I build it" }, { id: first.entries[2]!.id, ok: true }]);
   expect(await records.detail(record, first.entries[2]!.id)).toEqual({ given: { command: "make" }, answer: "built" });
-  says("msg_3", 2_000, { role: "user" }, { type: "text", text: "wrong" });
-  expect((await records.read(record, { after: next.after }))!.entries).toMatchObject([{ text: "wrong" }]);
+  expect(await records.first!(record)).toBe("build it");
+  // its words come a moment after it
+  says("msg_3", 2_000, { role: "user" });
+  const bare = (await records.read(record, { after: next.after }))!;
+  expect(bare.entries).toEqual([]);
+  old.run("INSERT INTO part VALUES ('prt_9', 'msg_3', 2000, ?)", [JSON.stringify({ type: "text", text: "wrong" })]);
+  expect((await records.read(record, { after: bare.after }))!.entries).toMatchObject([{ text: "wrong" }]);
   old.run("UPDATE session SET revert = ?", [JSON.stringify({ messageID: "msg_3" })]);
   expect((await records.read(record))!.entries).toHaveLength(3);
   expect(await records.about(record)).toEqual({ resume: "ses_1", folder: "/shop", title: "The till", at: 7 });

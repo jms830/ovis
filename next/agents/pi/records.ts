@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Records } from "../agent.ts";
 import type { Runs } from "../../protocol/v1.ts";
-import { type Json, jsonlRecords, endedOf, type NoteKind, patched, picturesOf, planOf, type Told } from "../jsonl.ts";
+import { type Json, jsonlRecords, endedOf, type NoteKind, patched, picturesOf, planOf, shortenedBy, type Told } from "../jsonl.ts";
 import { modelOf } from "./models.ts";
 
 /** A file's folder is named after the one pi ran in, `/` as `-`: whole in pi's own, from the home folder on in omp's. */
@@ -63,7 +63,7 @@ export const untagged = (line: Json): string => textOf(line["content"]).replace(
 export function tell(line: Json): Told[] {
   const at = timeOf(line), message: Json = line["message"] ?? {};
   switch (line["type"]) {
-    case "compaction": return [{ type: "note", at, text: String(line["summary"] ?? "").trim(), of: "summary" }];
+    case "compaction": return [{ type: "note", at, text: String(line["summary"] ?? "").trim(), of: "summary", ...shortenedBy(line["tokensBefore"], line["tokensAfter"]) }];
     case "branch_summary": return note(line, line["summary"]);
     // what an extension says, or wakes the agent with
     case "custom_message": return line["display"] === false ? []

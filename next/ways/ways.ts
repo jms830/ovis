@@ -1007,8 +1007,8 @@ export const WAYS: Ways = {
     const asks = (id: string, labels: string[]): Question => inWords({ id, write: true, options: labels.map((label, i) => ({ id: String(i + 1), label, detail: null })) });
     pc.put(asks("q1", ["Postgres (Recommended)", "SQLite"]));
     await open();
-    for (const [id, words, answer] of [["q1", "sqlite", "2"], ["q2", " postgres ", "1"], ["q3", "Plain", "Plain"]] as const) {
-      if (id !== "q1") pc.put(asks(id, id === "q2" ? ["Postgres (Recommended)", "SQLite"] : ["Plain", "plain"]));
+    for (const [id, words, answer, labels] of [["q1", "sqlite", "2", []], ["q2", " postgres ", "1", ["**Postgres** (Recommended)", "SQLite"]], ["q3", "Plain", "Plain", ["**Plain**", "plain"]]] as const) {
+      if (id !== "q1") pc.put(asks(id, [...labels]));
       await see(card(page));
       await ready(option(page, 1));
       await write(page, words);
@@ -1116,6 +1116,26 @@ export const WAYS: Ways = {
     await until(() => pc.typed.at(-1) === "pay answers q3: 1");
     await gone(card(page));
     await see(page.locator(".answered", { hasText: /^Send answer$/ }));
+  } },
+
+  "a question that needs no answer is skipped, and one that does has no button for that": { async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.put(inWords({ id: "q2", many: true, write: true, skip: "right" }));
+    pc.onAnswer = (question, answer) => { pc.gone(`question:${question.id}`); if (answer.skip) pc.put(inWords({ id: "q3" })); };
+    await open();
+    const skip = card(page).getByRole("button", { name: "Skip question" });
+    await see(skip);
+    // whoever has begun an answer sends that
+    await tap(option(page, 1));
+    await gone(skip);
+    await tap(option(page, 1));
+    pc.next = (request) => ({ request, result: "unclear" });
+    await tap(skip);
+    await see(card(page).getByText("The next question did not come. Look at the terminal."));
+    await tap(skip);
+    await until(() => pc.typed.at(-1) === "pay answers q2: skip");
+    await ready(option(page, 2));
+    equal(await skip.count(), 0);
   } },
 
   "one goes back to the question before, which shows what it was answered with": { size: { width: 1280, height: 800 }, async walk({ page, pc, open }) {
@@ -3902,6 +3922,11 @@ export const WAYS: Ways = {
     await see(all.getByText("Nobody pays twice"));
     await see(all.getByText(/helper · Opus 5\.6 · 41k tokens/));
     await see(all.getByText("Worked 1m 18s · Transcript 320 KB"));
+    // where there is nothing else to list too
+    pc.work.set("pay", { plan: [], tasks: [], spent: { worked: 78_000, whole: true, bytes: 327_680 } });
+    await open();
+    await tap(page.locator(".composer").getByRole("button", { name: "Worked 1m 18s · Transcript 320 KB" }));
+    await see(page.getByRole("dialog").getByText("Worked 1m 18s · Transcript 320 KB"));
   } },
 
   "a task that was handed to another agent is listed for who turned that on, leads there, and is taken back with one press": { async walk({ page, pc, open }) {
@@ -3913,8 +3938,10 @@ export const WAYS: Ways = {
     await see(box(page));
     await until(() => pc.worked > 0);
     equal(await page.locator(".composer").getByRole("button", { name: /delegated/ }).count(), 0);
-    await page.addInitScript(`localStorage["ovis:show-delegated-tasks"] = "true"`);
-    await page.reload();
+    await open("/next/settings/chat");
+    await tap(page.getByRole("switch", { name: "Show delegated tasks" }));
+    await until(async () => await page.evaluate(`localStorage["ovis:show-delegated-tasks"]`) === "true");
+    await open();
     await tap(page.locator(".composer").getByRole("button", { name: "1 delegated, 1 ended" }));
     const all = page.getByRole("dialog", { name: "Delegated tasks" });
     await see(all.getByText("Delegated to Codex · working"));
@@ -5896,8 +5923,9 @@ export const WAYS: Ways = {
       { type: "note", id: "n2", at, of: "task", title: "Check the prices", text: report },
       { type: "note", id: "n3", at, of: "task", title: "Read the old code", text: "It hit its limit.", ended: "failed" },
       { type: "note", id: "n4", at, of: "stop", text: "Conversation interrupted" },
-      { type: "note", id: "n5", at, of: "summary", text: "## The work so far\n\nAll of it." });
+      { type: "note", id: "n5", at, of: "summary", text: "## The work so far\n\nAll of it.", tokens: { before: 371_576, after: 18_093 } });
     await open();
+    await see(page.getByText("Conversation compacted · 372k → 18k tokens"));
     const peer = page.locator(".told", { hasText: "Message from another session: ovis-refactor 10-boxes" }), last = peer.getByText("Nothing else changed.");
     await see(peer.getByText("#7803 is in main.").first());
     equal(await last.isVisible(), false);

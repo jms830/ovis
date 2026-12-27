@@ -45,8 +45,8 @@ export type Told =
   | { type: "ended"; background: string | null; at?: number | null; how?: Exclude<Task["state"], "runs"> | undefined; /** Only a timer that rang: one that comes back goes on. */ rang?: true }
   /** All of its plan. */
   | { type: "plan"; at: number | null; steps: Pick<Step, "title" | "state">[] }
-  /** What it goes on for by itself; null where that was taken back. */
-  | { type: "goal"; goal: Goal | null }
+  /** What it goes on for by itself, or only how it stands with that; null where that was taken back. */
+  | { type: "goal"; goal: Goal | Goal["state"] | null }
   /** What is new of one step; `state` null takes it out. */
   | { type: "step"; at: number | null; step: string; title?: string | undefined; state?: Step["state"] | null | undefined }
   /** It goes on by itself at this time. */
@@ -65,7 +65,10 @@ export type Told =
 export type Place = { id: string; parent: string | null; prompt: boolean } | { without: string };
 
 /** What a note is beside its words. */
-export type NoteKind = Pick<Extract<Told, { type: "note" }>, "of" | "title" | "ended" | "failed" | "limit">;
+export type NoteKind = Pick<Extract<Told, { type: "note" }>, "of" | "title" | "ended" | "failed" | "limit" | "tokens">;
+/** How many tokens a conversation took before and after it was made shorter; a program that did not count writes a 0. */
+export const shortenedBy = (before: unknown, after: unknown): Pick<NoteKind, "tokens"> =>
+  typeof before === "number" && typeof after === "number" && before > 0 && after > 0 ? { tokens: { before, after } } : {};
 
 /** The kinds of picture that every browser draws and that are nothing else. */
 const DRAWN = /^image\/(?:png|jpeg|gif|webp)$/;
