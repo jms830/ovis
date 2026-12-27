@@ -83,7 +83,7 @@ export function Browser({ pc, pane, ends }: BoxProps) {
   const is = drawn && (drawn.front !== page?.front || lost && drawn.url !== page?.url) ? drawn : page, url = sent ?? is?.url ?? "";
 
   /** An act of the agent that somebody goes back to. */
-  const [chosen, choose] = useState<number | null>(null), manner = useManner(), last = acts.at(-1), works = page?.driven === true && !page.taken, /** What the agent did has its room from the first moment: with one that comes later the page would get another size. */ trails = uses && (page ? page.driven || acts.length > 0 : pane.page?.driven !== undefined);
+  const [chosen, choose] = useState<number | null>(null), manner = useManner(), last = acts.at(-1), works = page?.driven === true && !page.taken, [unfolds, unfold] = useState(false), hasSteps = uses && page != null && acts.length > 0;
 
   /** Puts what is marked there into the clipboard, whose place the browser holds until it has come; with nothing marked it keeps what it has. */
   async function copies(): Promise<void> {
@@ -157,6 +157,8 @@ export function Browser({ pc, pane, ends }: BoxProps) {
   // nobody else would have it back
   const own = mine && !page.driven && !agent;
   useEffect(() => { ends.leaves?.(own ? () => line.ask({ type: "close" }) : null); return () => ends.leaves?.(null); }, [own]);
+  /** What the agent did there takes no room of the page before somebody asks for it. */
+  const steps = hasSteps && <button type="button" aria-expanded={unfolds} title={t.trail} className={`${BUTTON} ${PLAIN} gap-1`} onClick={() => { choose(null); unfold(!unfolds); }}>{t.steps} <span className="text-dim tabular-nums">{acts.length}</span></button>;
   return <Frame icon={Globe} name={name} {...ends}>
     {page === undefined && <><div className={BAR} /><div className={ROW} /></>}
     {uses && page !== undefined && !(isLeft && !page) && <div className={BAR}>
@@ -165,13 +167,13 @@ export function Browser({ pc, pane, ends }: BoxProps) {
       <Address url={url} goes={mine || page === null ? open : null} wrong={failed === "address"} changes={() => line.fails(null)} input={address} back={toPage} />
       {mine && page.window && <button type="button" title={t.backToPage} disabled={lost} className={`${BUTTON} ${PLAIN}`} onClick={press({ type: "close_window", window: page.front! }, true)}>{t.closeWindow}</button>}
     </div>}
-    {uses && page && (isLeft ? <Whose says={t.terminalClosed}>{act(t.closePage, "close")}</Whose>
-      : mine && page.driven ? <Whose asks sign={<Hand size={15} className="flex-none text-blocked" aria-hidden />} says={page.reason ? `“${page.reason}”` : t.youHave} more={t.cannotSee(agent ?? t.anAgent)}>{act(page.reason ? t.handDone : t.giveBack, "give", FIRST)}</Whose>
-      : mine ? agent && <Whose says={t.youOpened}>{act(t.handTo(agent), "give")}</Whose>
-      : page.driven ? <Whose sign={!rests && <StatusSign status={pane.status} background={pane.background} />} says={t[rests ? "used" : "uses"](agent ?? t.anAgent)} more={!rests && last ? t.act(last) : undefined} isBad={last?.ends === "failed"}>{act(t.takeOver, "take")}</Whose>
-      : <Whose says={t.nobodyUses} more={agent && t.goesOn(agent)}>{act(t.closePage, "close")}{act(t.useIt, "take")}</Whose>)}
+    {uses && page && (isLeft ? <Whose says={t.terminalClosed}>{steps}{act(t.closePage, "close")}</Whose>
+      : mine && page.driven ? <Whose asks sign={<Hand size={15} className="flex-none text-blocked" aria-hidden />} says={page.reason ? `“${page.reason}”` : t.youHave} more={t.cannotSee(agent ?? t.anAgent)}>{steps}{act(page.reason ? t.handDone : t.giveBack, "give", FIRST)}</Whose>
+      : mine ? agent && <Whose says={t.youOpened}>{steps}{act(t.handTo(agent), "give")}</Whose>
+      : page.driven ? <Whose sign={!rests && <StatusSign status={pane.status} background={pane.background} />} says={t[rests ? "used" : "uses"](agent ?? t.anAgent)} more={!rests && last ? t.act(last) : undefined} isBad={last?.ends === "failed"}>{steps}{act(t.takeOver, "take")}</Whose>
+      : <Whose says={t.nobodyUses} more={agent && t.goesOn(agent)}>{steps}{act(t.closePage, "close")}{act(t.useIt, "take")}</Whose>)}
     {/* where it was pressed, nothing happens before they have it: the button that gives it to them says so */}
-    <div className={`relative flex min-h-0 flex-1 flex-col ${trails ? "mb-16" : ""}`}>
+    <div className={`relative flex min-h-0 flex-1 flex-col ${hasSteps && unfolds ? "mb-16" : ""}`}>
     <div ref={box} className="relative flex min-h-0 flex-1 flex-col overflow-hidden" onMouseDown={() => { if (!mine) take.current?.focus(); }}>
       <div className={`relative mx-auto flex-none ${drawn && page ? "" : "hidden"}`}>
         <canvas ref={picture} role="img" aria-label={name} className="block" style={{ cursor: mine && page.shape || "default" }} />
@@ -189,7 +191,7 @@ export function Browser({ pc, pane, ends }: BoxProps) {
       <div role="status" className="absolute inset-x-0 bottom-0 flex items-center gap-2 border-t border-hair bg-chrome py-1 pr-1 pl-3 text-xs text-text empty:hidden">{uses && note && <Did note={note} pc={pc.name} lost={lost} reads={press({ type: "read", note: note.id }, hears)} />}</div>
       {!uses ? <Note>{t.onlyWatches}</Note> : page === null ? <Note>{isLeft ? t.pageClosed : <><b className="font-semibold text-strong">{t.noPage}</b><br />{t.opensOn(pc.name)}{agent && <><br />{t.showsToo(agent)}</>}</>}</Note> : !drawn && <Note>{t.opening}</Note>}
     </div>
-    {trails && <Trail line={line} picture={picture} acts={acts} taken={page?.taken === true} chosen={chosen} choose={choose} />}
+    {uses && page && <Trail open={unfolds} line={line} picture={picture} acts={acts} taken={page.taken} chosen={chosen} choose={choose} />}
     </div>
   </Frame>;
 }

@@ -365,7 +365,12 @@ export const BROWSER_WAYS: Ways = {
     const words = (await says.boundingBox())!, pressed = { x: room!.x + room!.width * .1, y: room!.y + room!.height * .5, width: room!.width * .2, height: room!.height * .05 };
     ok(words.x > pressed.x + pressed.width || words.x + words.width < pressed.x || words.y > pressed.y + pressed.height || words.y + words.height < pressed.y);
     await see(page.getByRole("status").getByText("Press “Next”"));
+    // what it did takes nothing of the page before somebody asks for it
+    deepEqual(await picture(page).boundingBox(), room);
+    equal(await steps.count(), 0);
+    await button(page, "What it did 1").click();
     await until(async () => await steps.locator("img").count() === 1);
+    const left = await picture(page).boundingBox();
     step(1, { name: "Next", box: { x: .1, y: .5, width: .2, height: .05 }, ends: "failed", why: "covered" });
     await until(async () => await says.innerText() === "Press “Next”: something covers it");
     step(2, { kind: "type", name: "Password", secret: true, box: { x: .1, y: .7, width: .4, height: .05 }, ends: "done" });
@@ -374,8 +379,8 @@ export const BROWSER_WAYS: Ways = {
     step(3, { name: "Go", ends: "done" });
     await until(async () => await steps.count() === 3);
     equal(await steps.locator("img").count(), 1);
-    // the page keeps its size with all that
-    deepEqual(await picture(page).boundingBox(), room);
+    // the page keeps its size with each more
+    deepEqual(await picture(page).boundingBox(), left);
     await steps.first().click();
     const past = page.getByRole("group", { name: "Press “Next”: something covers it" });
     await see(past.locator("img"));
@@ -416,8 +421,10 @@ export const BROWSER_WAYS: Ways = {
     // whoever has the page may still look back
     await steps.first().click();
     await see(past.locator("img"));
-    await page.keyboard.press("Escape");
+    await button(page, "What it did 7").click();
     await gone(past);
+    equal(await steps.count(), 0);
+    await until(async () => (await picture(page).boundingBox())!.height === room!.height);
   } },
 
   "a web page beside a chat: an agent that hands its page over waits for an answer wherever somebody is, until they are done there": { ...PC, async walk({ page, pc, open }) {
