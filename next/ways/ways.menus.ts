@@ -441,8 +441,6 @@ export const MENU_WAYS: Ways = {
     ok(await make(page).isDisabled());
     pc.put(SHOP);
     await until(() => make(page).isEnabled());
-    await page.getByRole("group", { name: "Worktree" }).getByRole("button", { name: "Open worktree…" }).click();
-    await gone(make(page));
     await out(page);
     await menuOf(page, checkout);
     await entry(page, "New worktree").click();
@@ -456,6 +454,34 @@ export const MENU_WAYS: Ways = {
     await page.getByRole("button", { name: /^Detached HEAD/ }).click();
     await until(() => pc.layouts.length === 3);
     deepEqual(pc.layouts[2], { do: "open_worktree", workspace: "checkout", path: "/home/me/old" });
+  } },
+
+  "whoever chose a worktree in a menu is not asked once more what it is to be, and whoever comes for a new tab still is": { ...PC, async walk({ page, pc, open }) {
+    withTrees(pc);
+    await open("/next/pane/pay");
+    const checkout = row(page, "workspace", "|checkout"), form = page.getByRole("dialog"), choices = form.getByRole("group", { name: "Worktree" });
+    for (const [name, title] of [["New worktree", "New worktree · checkout-api"], ["Open worktree…", "Open worktree · checkout-api"]] as const) {
+      await menuOf(page, checkout);
+      await entry(page, name).click();
+      await see(form.getByRole("heading", { name: title }));
+      equal(await choices.count(), 0);
+      equal(await form.getByRole("button", { name: "New tab", exact: true }).count(), 0);
+      await out(page);
+      equal(new URL(page.url()).pathname, "/next/pane/pay");
+    }
+    // by a new tab all three are there, also once one of the others was chosen
+    await menuOf(page, row(page, "tab", "pay-tab"));
+    await entry(page, "New tab with agent…").click();
+    for (const name of ["New worktree", "Open worktree…", "New tab"]) {
+      await choices.getByRole("button", { name, exact: true }).click();
+      await until(async () => await choices.getByRole("button", { name, exact: true }).getAttribute("aria-pressed") === "true");
+      deepEqual(await choices.getByRole("button").allInnerTexts(), ["New tab", "New worktree", "Open worktree…"]);
+    }
+    await out(page);
+    // an address that somebody kept opens as before
+    await open("/next/new/checkout/worktree");
+    await see(make(page));
+    equal(await choices.count(), 0);
   } },
 
   "new work becomes a worktree of the folder that is typed, and nothing begins but what was meant": { ...PC, async walk({ page, pc, open }) {
@@ -1924,6 +1950,28 @@ export const MENU_WAYS: Ways = {
     await see(row(page, "workspace", "|tools"));
     await until(async () => await page.locator(`button[data-asks][data-menu="workspace:|blog"]`).count() === 1);
     equal(await page.locator(`button[data-asks][data-menu="workspace:|tools"]`).count(), 0);
+  } },
+
+  "on a phone the number of a pull request is whole in every row, and the name before it gets shorter": { async walk({ page, pc, open }) {
+    type Pull = NonNullable<Workspace["pulls"]>[number];
+    const pull = (number: number): Pull => ({ number, url: `https://github.com/me/shop/pull/${number}`, title: `Change ${number}`, state: "open" }), name = "a-name-that-is-longer-than-any-phone-is-wide";
+    const has: Record<string, Pull[]> = { checkout: [pull(8458)], stock: [pull(12345)], refund: Array.from({ length: 12 }, (_, i) => pull(100 + i)) };
+    for (const [id, pulls] of Object.entries(has)) pc.put({ ...pc.entities.get(`workspace:${id}`) as Workspace, name: `${id}-${name}`, pulls });
+    await openList(page, open);
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const [id, text] of [["checkout", "#8458"], ["stock", "#12345"], ["refund", "+12"]] as const) {
+        const line = row(page, "workspace", `|${id}`), number = line.getByText(text, { exact: true });
+        await number.scrollIntoViewIfNeeded();
+        // every letter of it lies on its ground, and that in the row; and one still reads whose it is
+        deepEqual(await number.evaluate((letters) => {
+          const mark = letters.closest("small")!, ground = letters.parentElement!, row = letters.closest("a")!, title = row.querySelector(".title")!, at = (one: Element): DOMRect => one.getBoundingClientRect(), inside = (one: Element, other: Element): boolean => at(one).left >= at(other).left - .5 && at(one).right <= at(other).right + .5;
+          const range = document.createRange();
+          range.selectNodeContents(letters);
+          return [range.getBoundingClientRect().width <= at(letters).width + .5, inside(letters, ground), inside(ground, mark), inside(mark, row), ground.scrollWidth <= ground.clientWidth, at(title).right <= at(mark).left, at(title).width > 60];
+        }), Array(7).fill(true), `${text} at ${width}`);
+      }
+    }
   } },
 
   "a finger on the mark of a pull request opens it: how it stands, what failed first with the end of its log, and its worktree": { async walk({ page, pc, open }) {
