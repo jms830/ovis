@@ -4,11 +4,14 @@ import { noteListsScript, openFieldScript } from "./page-scripts.ts";
 
 /** A page with that list, which its window hears of. scripts/browser-panel-live.ts has a real Chrome open them. */
 const pageOf = (multiple = false, appearance = "none") => {
-  const list = { localName: "select", multiple, options: [], selectedOptions: [], open: false, getBoundingClientRect: () => ({ x: 1, y: 2, width: 3, height: 4 }), matches: () => list.open };
+  let loses = (): void => undefined;
+  const list = { localName: "select", multiple, options: [], selectedOptions: [], open: false, getBoundingClientRect: () => ({ x: 1, y: 2, width: 3, height: 4 }), matches: () => list.open, addEventListener: (type: string, listener: () => void) => { if (type === "blur") loses = listener; } };
   const document = { activeElement: list as object, querySelector: () => list.open ? list : null }, hears = new Map<string, () => void>(), tasks: (() => void)[] = [];
   const context = createContext({ document, getComputedStyle: () => ({ appearance }), addEventListener: (type: string, listener: () => void, capture: boolean) => { if (capture) hears.set(type, listener); }, scheduler: { postTask: (task: () => void) => tasks.push(task) } });
   return {
     list, document,
+    /** another field gets the keyboard */
+    loses: (): void => { loses(); },
     found: (): unknown => runInContext(openFieldScript, context),
     notes: (): void => { runInContext(noteListsScript, context); },
     /** what a press or a key does there, and Chrome or the page after it; a menu of the system is closed again by the time anybody asks */
@@ -44,7 +47,10 @@ it("tells of a list that was open as a press or a key was done with and is close
     page.does([next]);
     expect(page.found()).toBeNull();
   }
-  // nor is one told of that the page has taken the keyboard from
+  // nor is one told of that the page has taken the keyboard from, also where it gave that back
+  page.does(["mousedown"], true);
+  page.loses();
+  expect(page.found()).toBeNull();
   page.does(["mousedown"], true);
   page.document.activeElement = { matches: () => false };
   expect(page.found()).toBeNull();

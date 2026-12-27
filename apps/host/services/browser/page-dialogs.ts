@@ -22,8 +22,11 @@ const short = (text: unknown): string => { const all = typeof text === "string" 
 /** The site of an address. An empty frame, or one that is made of a text, has none. */
 const siteOf = (url: unknown): string => typeof url === "string" && URL.canParse(url) ? new URL(url).host : "";
 
-/** Pages of one site share what runs their scripts. By the last two parts of their names, which may take more for one site than are. */
-const nearOf = (url: string): string => URL.canParse(url) ? new URL(url).hostname.split(".").slice(-2).join(".") : "";
+/** Pages of one site share what runs their scripts. By the last two parts of a name, which may take more for one site than are: a page of another one comes later then, where one of the same that is not known as such would never come. */
+const nearOf = (url: string): string => {
+  const name = URL.canParse(url) ? new URL(url).hostname : "";
+  return /\.\d+$/.test(name) ? name : name.split(".").slice(-2).join(".");
+};
 
 let count = 0;
 /** The dialog of a `Page.javascriptDialogOpening`. */
@@ -87,6 +90,8 @@ export class WindowDialogs {
   readonly offs: readonly (() => void)[];
   /** once a page is left in a dialog, until Chrome has it run something else, or refuses that as the next one comes */
   private left: Promise<unknown> | undefined;
+  /** how often another page was asked for */
+  private asked = 0;
 
   constructor(
     private readonly dialogs: Dialogs, private readonly targetId: string,
@@ -115,14 +120,17 @@ export class WindowDialogs {
    * it would run on, and tell the browser of each question until that has no memory left and ends, with all its pages. One of
    * its own site would never come: that waits for the script, and what this asks can be answered no more once Chrome has the
    * next page ready. So the script is ended. Where it does nothing but ask, that takes some hundred questions, on a Mac many
-   * seconds. Over once the next page can be asked for; undefined where it can at once.
+   * seconds. Over once the next page can be asked for, with whether that is to come still: the last one that somebody asked for
+   * does. Undefined where it can at once.
    */
-  leaves(from: string, to: string): Promise<unknown> | undefined {
+  leaves(from: string, to: string): Promise<boolean> | undefined {
     if (this.dialogs.holds(this.targetId)) {
       void this.dialogs.gives(this.targetId, false);
-      this.left = this.call("Runtime.evaluate", { expression: "0" }).catch(() => undefined).finally(() => { this.left = undefined; });
+      const ends: Promise<unknown> = this.call("Runtime.evaluate", { expression: "0" }).catch(() => undefined).finally(() => { if (this.left === ends) this.left = undefined; });
+      this.left = ends;
     }
-    return this.left && (nearOf(from) === nearOf(to) ? this.left : inTime(this.left, ENDS_MS).catch(() => undefined));
+    const nth = ++this.asked, over = this.left && (nearOf(from) === nearOf(to) ? this.left : inTime(this.left, ENDS_MS).catch(() => undefined));
+    return over?.then(() => nth === this.asked);
   }
 
   /** The window is closed. */

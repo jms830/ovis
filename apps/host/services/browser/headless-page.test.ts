@@ -1304,7 +1304,11 @@ it.skipIf(process.platform === "win32")("leaves a page that asks something with 
     const calls = heard().slice(from).flatMap((line) => /^(?:held )?(?:Page\.(?:handle|navigate|reload)\w*|Runtime\.terminateExecution)/.exec(line) ?? []);
     return calls.join(" ").replace(new RegExp(`(?: ${ends} ${no})+`), " and on");
   };
-  const goes = (url: string) => () => page.go({ url }), wired = (url: string) => () => new Promise((resolve) => { page.wire.forward("Page.navigate", { url }, tool, resolve); });
+  const asked = (method: string, params = {}) => new Promise<Record<string, unknown>>((resolve) => { page.wire.forward(method, params, tool, (reply) => { resolve({ ...("result" in reply && reply.result) }); }); });
+  const goes = (url: string) => () => page.go({ url }), wired = (url: string) => () => asked("Page.navigate", { url }), wiredBack = async () => {
+    const { currentIndex, entries } = await asked("Page.getNavigationHistory") as { currentIndex: number; entries: { id: number }[] };
+    return asked("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1]!.id });
+  };
   for (const [call, way] of [["Page.navigate", goes(next)], ["Page.navigateToHistoryEntry", () => page.go("back")], ["Page.reload", () => page.go("reload")], ["Page.navigate", wired(next)]] as const) {
     // one that asks once goes on to its end: it may be gone back to
     expect(await left("dialog confirm Really?", way)).toBe(`${no} ${call}`);
@@ -1314,11 +1318,27 @@ it.skipIf(process.platform === "win32")("leaves a page that asks something with 
   expect(await left("dialogs alert Hello 400", () => page.go("reload"))).toBe(`${no} and on Page.reload`);
   // one of another site does, also where that end never comes
   for (const way of [goes(elsewhere), wired(elsewhere)]) expect(await left("dialogs alert Hello Infinity", way)).toStartWith(`${no} and on Page.navigate`);
-  expect(await left("dialogs alert Hello Infinity", () => page.go("back"), elsewhere)).toStartWith(`${no} and on Page.navigateToHistoryEntry`);
-  // whoever leaves it once more meanwhile comes after that
-  await left("dialogs alert Hello 200", async () => { const one = page.go({ url: first }); await until(() => page.dialog() === undefined); await Promise.all([one, page.go({ url: next })]); });
-  await until(() => page.url() === next);
-  expect(page.url()).toBe(next);
+  for (const way of [() => page.go("back"), wiredBack]) expect(await left("dialogs alert Hello Infinity", way, elsewhere)).toStartWith(`${no} and on Page.navigateToHistoryEntry`);
+  // whoever leaves it once more meanwhile comes after that, or before it, and the page that was asked for first comes no more
+  const opened = (url: string) => () => came(page.navigate(url, signal));
+  for (const [before, answer] of [[goes(next), undefined], [wired(next), "net::ERR_ABORTED"], [opened(next), "net::ERR_ABORTED"]] as const) for (const [url, way] of [[first, goes], [elsewhere, goes], [elsewhere, wired], [elsewhere, opened]] as const) {
+    let said: { errorText?: string } | string | undefined;
+    const calls = await left("dialogs alert Hello 400", async () => {
+      const one = page.go({ url: next });
+      await until(() => page.dialog() === undefined);
+      const two = before();
+      await way(url)();
+      await one;
+      said = await two as typeof said;
+    });
+    expect([calls.match(/Page\.navigate/g), page.url(), typeof said === "object" ? said.errorText : said]).toEqual([["Page.navigate"], url, answer]);
+  }
+  // nobody leaves it to where there is nothing
+  await asks("dialog confirm Really?");
+  const from = heard().length;
+  await page.go("forward");
+  expect([heard().slice(from), page.dialog()?.says]).toEqual([[], "Really?"]);
+  await page.answer(page.dialog()!.id, false);
   /** what Chrome hears first */
   const hears = async (does: () => unknown): Promise<string | undefined> => { const from = heard().length; does(); await until(() => heard().length > from); return heard()[from]; };
   // a tool that sends a frame of it elsewhere does not leave the page

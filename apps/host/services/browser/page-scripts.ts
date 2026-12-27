@@ -138,13 +138,16 @@ const FINDS = `const finds = (which) => {
   };`;
 /**
  * On a Mac a list is a menu of the system, which closes by itself where no window shows the page, before anybody can ask for it.
- * So each frame notes the one that a press or a key has opened as soon as all is done that this does, by Chrome or by the page.
+ * So each frame notes the one that a press or a key has opened as soon as all is done that this does, by Chrome or by the page,
+ * and forgets it as that loses the keyboard: Chrome closes it then, and a page may give the keyboard back.
  */
 export const noteListsScript = `(() => {
   ${FINDS}
   const looks = () => {
     const { at, open } = finds("select");
-    if (open) (globalThis.ovis ??= {}).noted = { list: open, at };
+    if (!open) return;
+    (globalThis.ovis ??= {}).noted = { list: open, at };
+    at?.addEventListener("blur", () => { ovis.noted = undefined; }, { once: true });
   };
   for (const type of ["mousedown", "mouseup", "click", "keydown", "keypress", "keyup"]) addEventListener(type, () => {
     if (type.endsWith("down") && globalThis.ovis) ovis.noted = undefined;

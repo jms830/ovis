@@ -552,8 +552,8 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: Pa
         answer({ result: {} });
         return () => undefined;
       }
-      const answers = method === "Page.handleJavaScriptDialog", { frameId = targetId, url: to } = params;
-      const left = /^Page\.(?:navigate|reload)/.test(method) && frameId === targetId ? questions.leaves(url, typeof to === "string" ? to : url) : undefined;
+      const answers = method === "Page.handleJavaScriptDialog", { frameId = targetId, url: to, entryId } = params;
+      const left = /^Page\.(?:navigate|reload)/.test(method) && frameId === targetId ? questions.leaves(url, typeof to === "string" ? to : past.entries.find(({ id }) => id === entryId)?.url ?? url) : undefined;
       if (!answers && !left && (method !== "Page.captureScreenshot" || !tools.has(session))) return cdp.forward(method, inDots(method, params, dots()), session, answer);
       // heard to its end though nobody waits for it any more
       let waits = true;
@@ -561,10 +561,10 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: Pa
       if (answers) {
         const over = dialogs.answering(targetId);
         if (over) cdp.forward(method, params, session, (reply) => { over("result" in reply); hear(reply); }, Infinity);
-        // in Chrome's own words
+        // in Chrome's own words, here and below
         else hear({ error: { code: -32602, message: "No dialog is showing" } });
       } else if (left) {
-        void left.then(() => { cdp.forward(method, params, session, hear); });
+        void left.then((comes) => { if (comes) cdp.forward(method, params, session, hear); else hear({ result: { frameId, errorText: "net::ERR_ABORTED" } }); });
       // one on the tool's own session leaves the page no size but Chrome's own, one on this server's leaves it the window's
       } else if (wanted === OWN_VIEW) cdp.forward(method, params, session, (reply) => {
         hear(reply);
@@ -667,17 +667,18 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: Pa
     },
     async go(to) {
       onAct();
-      const entry = typeof to === "object" || to === "reload" ? undefined : beside(to === "back" ? -1 : 1);
-      const left = questions.leaves(url, typeof to === "object" ? to.url : entry?.url ?? url);
-      if (left) await left;
-      if (typeof to === "object") return does("Page.navigate", { url: to.url });
-      if (to === "reload") return does("Page.reload");
-      if (entry) await does("Page.navigateToHistoryEntry", { entryId: entry.id });
+      const entry = to === "back" ? beside(-1) : to === "forward" ? beside(1) : undefined, next = typeof to === "object" ? to.url : to === "reload" ? url : entry?.url;
+      // there is none that way, and this one is not left
+      if (next === undefined) return;
+      const left = questions.leaves(url, next);
+      if (left && !await left) return;
+      if (entry) return does("Page.navigateToHistoryEntry", { entryId: entry.id });
+      return to === "reload" ? does("Page.reload") : does("Page.navigate", { url: next });
     },
     look,
     async navigate(to, given) {
       onAct();
-      const signal = given ? AbortSignal.any([given, gone.signal]) : gone.signal, load = loaded(cdp, sessionId, signal);
+      const signal = given ? AbortSignal.any([given, gone.signal]) : gone.signal;
       // the person took the page: the load is stopped, and its answer (a slow server's headers) is not waited for
       const stopped = new Promise<never>((_, reject) => {
         const stop = (): void => { ask("Page.stopLoading"); reject(new Error("the wait for the page was stopped")); };
@@ -685,6 +686,11 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: Pa
         else signal.addEventListener("abort", stop, { once: true });
       });
       stopped.catch(() => undefined);
+      await said(async () => {
+        // none is open by now, but the page may be on its way out of one still
+        if (await Promise.race([questions.leaves(url, to), stopped]) === false) throw new Error("net::ERR_ABORTED");
+      });
+      const load = loaded(cdp, sessionId, signal);
       await said(async () => {
         const answer = await Promise.race([call("Page.navigate", { url: to }), stopped]);
         if (typeof answer["errorText"] === "string" && answer["errorText"] !== "") {
