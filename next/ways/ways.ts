@@ -1003,6 +1003,20 @@ export const WAYS: Ways = {
     await see(card(page).locator(".option[aria-pressed=true]").nth(1));
   } },
 
+  "an answer can also be typed by its name, and a name that two have is one's own words": { async walk({ page, pc, open }) {
+    const asks = (id: string, labels: string[]): Question => inWords({ id, write: true, options: labels.map((label, i) => ({ id: String(i + 1), label, detail: null })) });
+    pc.put(asks("q1", ["Postgres (Recommended)", "SQLite"]));
+    await open();
+    for (const [id, words, answer] of [["q1", "sqlite", "2"], ["q2", " postgres ", "1"], ["q3", "Plain", "Plain"]] as const) {
+      if (id !== "q1") pc.put(asks(id, id === "q2" ? ["Postgres (Recommended)", "SQLite"] : ["Plain", "plain"]));
+      await see(card(page));
+      await ready(option(page, 1));
+      await write(page, words);
+      await gone(card(page));
+      equal(pc.typed.at(-1), `pay answers ${id}: ${answer}`);
+    }
+  } },
+
   "nothing typed in the box allows an agent anything": { async walk({ page, pc, open }) {
     await open();
     await ready(option(page, 1));
@@ -3871,6 +3885,45 @@ export const WAYS: Ways = {
     await see(box(page));
     await until(() => pc.worked > asked + 1);
     equal(await page.locator(".composer").getByRole("button", { name: /Background|Plan/ }).count(), 0);
+  } },
+
+  "what an agent wrote for whoever comes back stands there whole, and its goal, its time and what its helpers run at the box": { async walk({ page, pc, open }) {
+    const now = Date.now(), text = "Double payments are stopped: the same key gets the first answer. Next: push the branch and open the pull request.";
+    pc.gone("question:q1");
+    pc.change("pay", { status: "idle" });
+    pc.chats.set("pay", talk({ type: "user", text: "Stop the double payments" }, { type: "text", text: "Done.", ends: true }, { type: "note", of: "recap", text }));
+    pc.work.set("pay", { plan: [], goal: { text: "Nobody pays twice", state: "active" }, spent: { worked: 78_000, whole: true, bytes: 327_680 }, tasks: [{ id: "h1", title: "Read the till", state: "runs", began: now - 5_000, ended: null, talks: true, kind: "helper", model: "Opus 5.6", tokens: 41_200 }] });
+    await open();
+    const recap = page.getByRole("region", { name: "Recap" });
+    await see(recap.getByText(text));
+    ok(await recap.getByText(text).evaluate((words) => words.scrollWidth <= words.clientWidth), "it is cut off");
+    await tap(page.locator(".composer").getByRole("button", { name: "1 background task · Goal: in progress" }));
+    const all = page.getByRole("dialog", { name: "Background tasks" });
+    await see(all.getByText("Nobody pays twice"));
+    await see(all.getByText(/helper · Opus 5\.6 · 41k tokens/));
+    await see(all.getByText("Worked 1m 18s · Transcript 320 KB"));
+  } },
+
+  "a task that was handed to another agent is listed for who turned that on, leads there, and is taken back with one press": { async walk({ page, pc, open }) {
+    const now = Date.now(), task = { out: true, agent: { id: "codex", name: "Codex" }, pane: "export", began: now - 60_000 };
+    pc.gone("question:q1");
+    pc.change("pay", { status: "idle" });
+    pc.work.set("pay", { plan: [], tasks: [], handed: [{ ...task, id: "d1", title: "Write the export", state: "runs", ended: null }, { ...task, id: "d2", title: "Test the export", state: "done", ended: now }] });
+    await open();
+    await see(box(page));
+    await until(() => pc.worked > 0);
+    equal(await page.locator(".composer").getByRole("button", { name: /delegated/ }).count(), 0);
+    await page.addInitScript(`localStorage["ovis:show-delegated-tasks"] = "true"`);
+    await page.reload();
+    await tap(page.locator(".composer").getByRole("button", { name: "1 delegated, 1 ended" }));
+    const all = page.getByRole("dialog", { name: "Delegated tasks" });
+    await see(all.getByText("Delegated to Codex · working"));
+    equal(await all.getByRole("button", { name: /^Cancel task/ }).count(), 1);
+    await all.getByRole("button", { name: "Cancel task: Write the export" }).tap();
+    await see(all.getByText(/^Delegated to Codex · no longer waited for/));
+    deepEqual(pc.typed, ["pay takes back d1"]);
+    await all.getByRole("link", { name: /Test the export/ }).tap();
+    await until(() => new URL(page.url()).pathname === "/next/pane/export");
   } },
 
   "on a PC what runs beside the answer opens over the box and goes with Escape": { size: { width: 1280, height: 800 }, async walk({ page, pc, open }) {

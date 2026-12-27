@@ -124,3 +124,33 @@ it("knows a command and a helper that go on after their turn until it is told th
   row(12, "user", { text: "go on" });
   expect(await goesOn()).toBeUndefined();
 });
+
+it("reads a conversation of OpenCode 1, whose messages have their words in rows of their own", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "opencode-")), "first.db"), old = new Database(path), record = `${path}#ses_1`;
+  old.run("CREATE TABLE session (id TEXT, revert TEXT, directory TEXT, parent_id TEXT, title TEXT, time_updated INTEGER)");
+  old.run("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)");
+  old.run("CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, time_created INTEGER, data TEXT)");
+  old.run("INSERT INTO session VALUES ('ses_1', NULL, '/shop', NULL, 'The till', 7)");
+  let made = 0;
+  const says = (id: string, at: number, data: Json, ...parts: Json[]): void => { old.run("INSERT INTO message VALUES (?, 'ses_1', ?, ?)", [id, at, JSON.stringify({ time: { created: at }, ...data })]); for (const part of parts) old.run("INSERT INTO part VALUES (?, ?, ?, ?)", [`prt_${++made}`, id, at, JSON.stringify(part)]); };
+  const tool = (status: string, more: Json): Json => ({ type: "tool", callID: "c1", tool: "bash", state: { status, input: { command: "make" }, ...more } });
+  // both of one millisecond
+  says("msg_1", 1_000, { role: "user" }, { type: "text", text: "build it" }, { type: "text", text: "<file>", synthetic: true });
+  says("msg_2", 1_000, { role: "assistant" }, { type: "step-start" }, { type: "text", text: "I build it" }, tool("running", {}));
+  const first = (await records.read(record))!;
+  expect(first.entries).toMatchObject([{ type: "user", text: "build it" }, { type: "text", text: "I build it" }, { type: "tool", summary: "make", ok: null }]);
+  const marks = [await records.mark(record)];
+  old.run("UPDATE part SET data = ? WHERE id = 'prt_5'", [JSON.stringify(tool("completed", { output: "built" }))]);
+  old.run("UPDATE message SET data = ? WHERE id = 'msg_2'", [JSON.stringify({ role: "assistant", time: { created: 1_000, completed: 1_500 }, finish: "stop" })]);
+  marks.push(await records.mark(record));
+  expect(new Set(marks).size).toBe(2);
+  const next = (await records.read(record, { after: first.after }))!;
+  expect(next.entries).toMatchObject([{ text: "I build it" }, { id: first.entries[2]!.id, ok: true }]);
+  expect(await records.detail(record, first.entries[2]!.id)).toEqual({ given: { command: "make" }, answer: "built" });
+  says("msg_3", 2_000, { role: "user" }, { type: "text", text: "wrong" });
+  expect((await records.read(record, { after: next.after }))!.entries).toMatchObject([{ text: "wrong" }]);
+  old.run("UPDATE session SET revert = ?", [JSON.stringify({ messageID: "msg_3" })]);
+  expect((await records.read(record))!.entries).toHaveLength(3);
+  expect(await records.about(record)).toEqual({ resume: "ses_1", folder: "/shop", title: "The till", at: 7 });
+  old.close();
+});

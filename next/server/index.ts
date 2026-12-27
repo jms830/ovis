@@ -3,7 +3,7 @@ import { isAbsolute, join } from "node:path";
 import type { Context } from "../protocol/context.ts";
 import { NO_CONNECTION, PAGE_HOST, PAGE_POLICY } from "../protocol/page.ts";
 import { Find, type Found, type Lined, Lines } from "../protocol/old-lines.ts";
-import { Again, type Agents, type AgentUpdates, AlertDevice, type AlertKey, Answer, AsideQuestion, type Begun, Change, type Changed, type Changes, type Chat, type Commands, type Conversations, type Counting, type Detail, type Event, type Failure, type Finds, type HeldPages, Late, Later as Wish, type Load, Look, Message, ModelChange, type Models, MOST_BYTES, Mute, type NamedFiles, Now, type OtherPc, type Pane, type Pc, type Piece, type Pin, PinChange, type Receipt, RunAgentUpdate, Seen, Stop, type Stopped, Tapped, Told, type Uploaded, type Work, type Worktrees, type Writing as Written, type Viewing, type Workspace } from "../protocol/v1.ts";
+import { Again, type Agents, type AgentUpdates, AlertDevice, type AlertKey, Answer, AsideQuestion, type Begun, Change, type Changed, type Changes, type Chat, type Commands, type Conversations, type Counting, type Detail, type Event, type Failure, type Finds, type Handed, type HeldPages, Late, Later as Wish, type Load, Look, Message, ModelChange, type Models, MOST_BYTES, Mute, type NamedFiles, Now, type OtherPc, type Pane, type Pc, type Piece, type Pin, PinChange, type Receipt, RunAgentUpdate, Seen, Stop, type Stopped, TakeBack, Tapped, Told, type Uploaded, type Work, type Worktrees, type Writing as Written, type Viewing, type Workspace } from "../protocol/v1.ts";
 import { carried } from "./carried.ts";
 import { changes, patch, type Compared } from "./changes.ts";
 import { cutsOf, mayClose } from "./closing.ts";
@@ -83,6 +83,8 @@ export interface Host {
   finish(pane: string): Pane["finish"];
   /** The pane whose agent had this one opened for a task, which the runtime does not know. */
   starter?(pane: string): string | undefined;
+  /** What the agent of a pane handed to those of others, or was handed. `takeBack` takes back one that it gave away: false where there is none. */
+  tasks?: { of(pane: string): Handed[]; takeBack(pane: string, task: string): Promise<boolean> };
   /** How full the memory of its agent's conversation is, where that and its size are known. It is asked for each pane at each reading of the list: whoever answers has it at hand. */
   context?(pane: string): Context | undefined;
   /** How far its agent is with its plan, where it has one. As for `context`, it is at hand. */
@@ -149,7 +151,7 @@ const BY_GIT = [["no_commits", /invalid reference: HEAD$/m], ["bad_branch", /is 
 const HOSTS = { "content-type": "text/html; charset=utf-8", "content-security-policy": PAGE_POLICY, [NO_CONNECTION[0]]: NO_CONNECTION[1], "cache-control": "no-cache", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" };
 /** What is read or written on this PC's own disk. */
 const DISK = /^\/v1\/(?:worktrees|files|load|limits|updates|panes\/[^/]+\/(?:files|pieces|changes|commands|model))$/;
-const PANE = /^\/v1\/panes\/([^/]+)\/(?:(answer|message|stop|now|later|files|pieces|seen|terminal|browser(?:\/pieces)?|find|lines|commands|changes|model|aside|writing|work|view)|chat(?:\/([^/]+)(?:\/(\d+))?)?)$/;
+const PANE = /^\/v1\/panes\/([^/]+)\/(?:(answer|message|stop|now|later|files|pieces|seen|terminal|browser(?:\/pieces)?|find|lines|commands|changes|model|aside|writing|work|handed|view)|chat(?:\/([^/]+)(?:\/(\d+))?)?)$/;
 
 /**
  * The new Ovis on this PC. The old host serves it at its own port and decides who gets in (apps/host/routes/next-routes.ts).
@@ -566,7 +568,7 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
       if (!what) return use("GET") ?? chat(pane, entry, searchParams);
       if (what === "commands") return use("GET") ?? commands(pane);
       if (what === "view") return use("GET") ?? talk.views(pane).then((views) => views === null ? failure(404, "not_found", `Nobody knows where the agent in ${pane} has its line`) : Response.json(views satisfies Viewing), () => failure(503, "not_told", `What stands in ${pane} cannot be seen just now`));
-      if (what === "work") return use("GET") ?? chats.work(pane, { pages: searchParams.has("pages"), steps: searchParams.has("steps") }).then((work) => Response.json(work satisfies Work), () => failure(500, "failed", `What the agent of ${pane} works on cannot be read now`));
+      if (what === "work") return use("GET") ?? chats.work(pane, { pages: searchParams.has("pages"), steps: searchParams.has("steps") }).then((work) => { const handed = searchParams.has("handed") ? host?.tasks?.of(pane) ?? [] : []; return Response.json({ ...work, ...handed.length > 0 && { handed } } satisfies Work); }, () => failure(500, "failed", `What the agent of ${pane} works on cannot be read now`));
       if (what === "writing") return use("GET") ?? streamed(until, ({ tell, atEnd }) => atEnd(follow(writing, pane, undefined, tell)));
       if (what === "model" && request.method === "GET") return models(pane, searchParams.get("program"));
       if (what === "files" && request.method === "GET") {
@@ -600,6 +602,12 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
         if (!given.success) return failure(400, "invalid", "This is no seen");
         try { if (await list.seen(pane, given.data.since)) host?.seen(pane); } catch { return failure(500, "failed", "Nobody could be told that it was seen"); }
         return new Response(null, { status: 204 });
+      }
+      if (what === "handed") {
+        const given = TakeBack.safeParse(await request.json().catch(() => null));
+        if (!given.success) return failure(400, "invalid", "This is no task");
+        const taken = await host?.tasks?.takeBack(pane, given.data.task).catch(() => false);
+        return taken ? new Response(null, { status: 204 }) : failure(404, "not_found", `The agent of ${pane} gave away no such task`);
       }
       if (what === "find" || what === "lines") return old(what, pane, request, until);
       const access = new AbortController(), done = until?.(() => access.abort());

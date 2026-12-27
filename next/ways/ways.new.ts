@@ -397,6 +397,24 @@ export const NEW_WAYS: Ways = {
     await until(() => pc.typed.some((one) => one.includes('"resume":"a2b4"')));
   } },
 
+  "an earlier session is found by its agent and by its words": { size: { width: 390, height: 844 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    await open("/next/new/checkout/earlier");
+    const popup = page.getByRole("dialog", { name: /^Earlier sessions/ }), rows = popup.locator("li");
+    await see(rows.first());
+    equal(await rows.count(), 3);
+    await popup.getByRole("button", { name: "Codex", exact: true }).tap();
+    equal(await rows.count(), 1);
+    await see(rows.getByText("환불 메일 문구"));
+    await popup.getByRole("button", { name: "All", exact: true }).tap();
+    // also by what was said first in it
+    await popup.getByRole("searchbox", { name: "Filter sessions" }).fill("더 짧게");
+    equal(await rows.count(), 1);
+    await popup.getByRole("searchbox", { name: "Filter sessions" }).fill("nowhere");
+    await see(popup.getByRole("status"));
+    equal(pc.typed.length, 0);
+  } },
+
   "whoever looks for a folder on a phone sees the end of a long path, finds one by its name and takes it": { size: { width: 390, height: 844 }, async walk({ page, pc, open }) {
     pc.gone("question:q1");
     const deep = `/home/me/${"projects/customers/northern-region/".repeat(2)}checkout`;

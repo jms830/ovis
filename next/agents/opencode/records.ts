@@ -9,7 +9,13 @@ import { begunIn, Work } from "../work.ts";
  * OpenCode 2 keeps all conversations in one database. A message is a row, counted up in `seq`, which is never given
  * twice; the answer being written is changed in its row. `/undo` hides the rows from a message on, and the next message
  * removes them. A record is named `<database>#<conversation>`.
+ *
+ * OpenCode 1 has other tables, which 2 takes over once: a message is a row there too, and all that it says are rows of `part`.
+ * Nothing counts them, so the time a message was made stands for that, with its place among those of the same millisecond.
  */
+const isFirst = (store: Database): boolean => store.query("SELECT 1 FROM sqlite_master WHERE name = 'session_v2'").get() === null;
+const sessionsIn = (store: Database): string => isFirst(store) ? "session" : "session_v2";
+const TIES = 1_000;
 export const storeOf = (): string => resolve(folderOf(), process.env["OPENCODE_DB"] || "opencode.db");
 /** The folder of all it keeps, wherever its database is. */
 export const folderOf = (): string => join(process.env["XDG_DATA_HOME"] || join(homedir(), ".local", "share"), "opencode");
@@ -20,7 +26,7 @@ const of: Records["of"] = ({ folder, processes, session }) => {
     using store = new Database(path, { readonly: true });
     const argv = processes.flatMap(({ argv }) => argv), named = [session, ...argv.filter((_, at) => /^(?:-s|--session)$/.test(argv[at - 1] ?? ""))];
     const rows = store.query<{ id: string }, [string, string]>(
-      "SELECT id FROM session_v2 ORDER BY id IN (SELECT value FROM json_each(?)) DESC, directory = ? DESC, parent_id IS NULL DESC, time_updated DESC LIMIT 40",
+      `SELECT id FROM ${sessionsIn(store)} ORDER BY id IN (SELECT value FROM json_each(?)) DESC, directory = ? DESC, parent_id IS NULL DESC, time_updated DESC LIMIT 40`,
     ).all(JSON.stringify(named), folder);
     return Promise.resolve(rows.map(({ id }) => `${path}#${id}`));
   } catch { return Promise.resolve([]); }
@@ -77,12 +83,35 @@ const followed = new Map<string, { mark: string; undone: string | undefined; wor
 const ROWS = 500;
 
 interface Row { id: string; seq: number; type: string; data: string }
+type Rows = (from: number, to: number, most: number) => Line[];
 
-function conversation<Result>(record: string, read: (rows: (from: number, to: number, most: number) => Line[], undone: string | undefined) => Result): Result {
+/** A message of OpenCode 1 as 2 writes it down. */
+function asSecond({ role, summary, error, ...data }: Json, parts: readonly Json[]): Json {
+  const text = parts.filter((part) => part["type"] === "text" && !part["synthetic"]).map((part) => part["text"]).join("\n");
+  if (role === "user") return { ...data, type: "user", text, files: parts.filter((part) => part["type"] === "file").map(({ filename: name, mime }) => ({ name, mime })) };
+  if (summary) return { ...data, type: "compaction", summary: text, status: data["time"]?.completed ? "completed" : "running" };
+  return {
+    ...data, type: "assistant", ...error && { error: { type: /abort/i.test(error.name) ? "aborted" : "error", message: error.data?.message ?? error.name } },
+    content: parts.flatMap(({ type, text, callID: id, tool: name, state, time }): Json[] => type === "text" || type === "reasoning" ? [{ type, text }]
+      : type === "tool" ? [{ type, id, name, time: { created: state?.time?.start ?? time?.created }, state: { ...state, content: [{ type: "text", text: state?.output ?? "" }], ...state?.error && { error: { message: state.error } } } }] : []),
+  };
+}
+function firstRows(store: Database, id: string, undone: string | undefined, folder: string): Rows {
+  const ROW = `SELECT m.id, m.data, m.time_created * ${TIES} + (SELECT count(*) FROM message AS o WHERE o.session_id = m.session_id AND o.time_created = m.time_created AND o.id < m.id) AS seq FROM message AS m WHERE m.session_id = ?`;
+  const end = undone === undefined ? Infinity : store.query<Row, [string, string]>(`${ROW} AND m.id = ?`).get(id, undone)?.seq ?? Infinity;
+  return (from, to, most) => store.query<Row, [string, number, number, number, number, number]>(`${ROW} AND m.time_created >= ? AND m.time_created <= ? AND seq >= ? AND seq < ? ORDER BY m.time_created DESC, m.id DESC LIMIT ?`)
+    .all(id, Math.floor(from / TIES), Math.min(to, end, Number.MAX_SAFE_INTEGER) / TIES, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(({ id: message, seq, data }) => {
+      const parts = store.query<{ data: string }, [string]>("SELECT data FROM part WHERE message_id = ? ORDER BY time_created, id").all(message).map((part) => JSON.parse(part.data) as Json);
+      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder } };
+    });
+}
+
+function conversation<Result>(record: string, read: (rows: Rows, undone: string | undefined) => Result): Result {
   const cut = record.lastIndexOf("#"), id = record.slice(cut + 1);
   using store = new Database(record.slice(0, cut), { readonly: true });
-  const session = store.query<{ revert: string | null; directory: string }, [string]>("SELECT revert, directory FROM session_v2 WHERE id = ?").get(id);
+  const session = store.query<{ revert: string | null; directory: string }, [string]>(`SELECT revert, directory FROM ${sessionsIn(store)} WHERE id = ?`).get(id);
   const undone = JSON.parse(session?.revert ?? "null")?.messageID as string | undefined;
+  if (isFirst(store)) return read(firstRows(store, id, undone, session?.directory ?? "/"), undone);
   const end = undone && store.query<{ seq: number }, [string]>("SELECT seq FROM session_message WHERE id = ?").get(undone)?.seq || Infinity;
   const apart = store.query("SELECT 1 FROM sqlite_master WHERE name = 'session_part'").get() !== null;
   const line = ({ id: message, seq, type, data }: Row): Line => {
@@ -100,7 +129,7 @@ function conversation<Result>(record: string, read: (rows: (from: number, to: nu
 }
 
 /** The answer being written stands in one of the last rows, before what was sent meanwhile. */
-const markOf = (rows: (from: number, to: number, most: number) => Line[]): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
+const markOf = (rows: Rows): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
 
 export const records: Records = {
   of,
@@ -146,7 +175,7 @@ export const records: Records = {
   helper(record, task) {
     const cut = record.lastIndexOf("#"), path = record.slice(0, cut);
     using store = new Database(path, { readonly: true });
-    return Promise.resolve(store.query("SELECT 1 FROM session_v2 WHERE id = ? AND parent_id = ?").get(task, record.slice(cut + 1)) ? `${path}#${task}` : null);
+    return Promise.resolve(store.query(`SELECT 1 FROM ${sessionsIn(store)} WHERE id = ? AND parent_id = ?`).get(task, record.slice(cut + 1)) ? `${path}#${task}` : null);
   },
   detail: (record, entry) => Promise.resolve(conversation(record, (rows) => {
     const [at, index] = entry.split(".").map(Number) as [number, number];
@@ -160,7 +189,7 @@ export const records: Records = {
     const cut = record.lastIndexOf("#"), resume = record.slice(cut + 1);
     using store = new Database(record.slice(0, cut), { readonly: true });
     const row = store.query<{ folder: string; title: string | null; at: number }, [string]>(
-      "SELECT directory AS folder, title, time_updated AS at FROM session_v2 WHERE id = ?1 AND parent_id IS NULL AND EXISTS (SELECT 1 FROM session_message WHERE session_id = ?1 AND type = 'user')",
+      `SELECT directory AS folder, title, time_updated AS at FROM ${sessionsIn(store)} WHERE id = ?1 AND parent_id IS NULL AND EXISTS (SELECT 1 FROM ${isFirst(store) ? "message WHERE session_id = ?1 AND json_extract(data, '$.role')" : "session_message WHERE session_id = ?1 AND type"} = 'user')`,
     ).get(resume);
     const title = row && (row.title || conversation(record, (rows) => rows(0, Infinity, -1).flatMap(({ value }) => tell(value)).find((item) => item.type === "user"))?.text);
     return Promise.resolve(row && title ? { ...row, resume, title: titled(title) } : null);

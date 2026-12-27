@@ -1,0 +1,22 @@
+import { agentOf } from "../../../next/agents/index.ts";
+import type { Host } from "../../../next/server/index.ts";
+import type { Handed } from "../../../next/protocol/v1.ts";
+import { DELEGATION_ENDED, type Delegation } from "../../../packages/protocol/delegation.ts";
+import type { DelegationBook } from "../core/index.ts";
+
+const STATES: Record<Delegation["state"], Handed["state"]> = {
+  sent: "sent", accepted: "sent", working: "runs", done: "done", failed: "failed", cancelled: "cancelled", released: "released", unknown: "ended",
+};
+
+/** The tasks that agents hand to each other, for the new screens. */
+export const nextTasks = (book: Pick<DelegationBook, "list" | "get" | "cancel">): NonNullable<Host["tasks"]> => ({
+  of: (pane) => book.list(pane).map(({ id, from, from_agent, to, to_agent, summary, state, waiting, created_at, updated_at }) => {
+    const out = from === pane, agent = out ? to_agent : from_agent;
+    return { id, out, pane: out ? to : from, agent: agent === null ? null : { id: agent, name: agentOf(agent)?.name ?? agent }, title: summary, state: waiting ? "asks" : STATES[state], began: created_at, ended: DELEGATION_ENDED.has(state) ? updated_at : null };
+  }),
+  async takeBack(pane, task) {
+    if (book.get(task)?.from !== pane) return false;
+    await book.cancel(task, undefined, false);
+    return true;
+  },
+});

@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, CircleAlert, GitBranch, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, CircleAlert, GitBranch, History, type LucideIcon } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { type Entry, limitIn } from "../../protocol/v1.ts";
 import { later } from "../later.ts";
@@ -54,6 +54,10 @@ export function NoteRow({ note }: { note: Note }) {
       <div className="says py-1 text-dim [--chat-size:calc(.8125rem*var(--chat))]"><Markdown text={text} /></div>
     </Folded>
   );
+  if (of === "recap") return <section className="my-2 rounded-xl border border-hair-strong bg-raised px-3.5 py-2.5" aria-label={t.recap}>
+    <p className="flex items-center gap-2 text-xs text-dim"><History size={13} className="flex-none" /><b className="flex-1 font-medium">{t.recap}</b>{time}</p>
+    <div className="says mt-1 text-text [--chat-size:calc(.875rem*var(--chat))]"><Markdown text={text} /></div>
+  </section>;
   if (of === "stop" || of === "summary" || (!of && text && !text.includes("\n") && text.length <= 160))
     return <p className={RULED}><span className="min-w-0 text-center">{of === "stop" ? t.stoppedHere : of ? t.compacted : text}{time && <> · {time}</>}</span></p>;
 

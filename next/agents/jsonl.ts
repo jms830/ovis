@@ -2,7 +2,7 @@
 import { constants } from "node:fs";
 import { type FileHandle, open, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import type { Entry, Runs, Step, Task } from "../protocol/v1.ts";
+import type { Entry, Goal, Runs, Step, Task } from "../protocol/v1.ts";
 import type { About, Picture, Records, Stretch } from "./agent.ts";
 import { breathe } from "./breathe.ts";
 import { isUndone, linesOf } from "./lines.ts";
@@ -33,7 +33,7 @@ export type Told =
    */
   | { type: "answer"; call: string; ok: boolean | null; text: string; pictures?: Picture[]; background?: string | undefined; makes?: boolean; /** The agent stopped until others have something to say to it. */ waits?: true; edits?: unknown[] | "added" | undefined }
   /** It started these too. `by`: only where this call is one of that name, as the same is told of others that start nothing. */
-  | { type: "began"; at: number | null; tasks: { id: string; title: string }[]; by?: { call: string; name: string } }
+  | { type: "began"; at: number | null; tasks: ({ id: string; title: string } & Pick<Task, "kind" | "model">)[]; by?: { call: string; name: string } }
   | { type: "edited"; edits: unknown[] }
   /** Something of this call went wrong, or of the last one that is open, whatever its answer says of itself. */
   | { type: "failed"; what: string }
@@ -45,6 +45,8 @@ export type Told =
   | { type: "ended"; background: string | null; at?: number | null; how?: Exclude<Task["state"], "runs"> | undefined; /** Only a timer that rang: one that comes back goes on. */ rang?: true }
   /** All of its plan. */
   | { type: "plan"; at: number | null; steps: Pick<Step, "title" | "state">[] }
+  /** What it goes on for by itself; null where that was taken back. */
+  | { type: "goal"; goal: Goal | null }
   /** What is new of one step; `state` null takes it out. */
   | { type: "step"; at: number | null; step: string; title?: string | undefined; state?: Step["state"] | null | undefined }
   /** It goes on by itself at this time. */
@@ -89,6 +91,13 @@ export const endedOf = (status: unknown): Pick<NoteKind, "ended"> =>
 const STEP: Readonly<Record<string, Step["state"] | null>> = { pending: "open", blocked: "open", in_progress: "now", completed: "done", done: "done", deleted: null, dropped: null, abandoned: null, cancelled: null, skipped: null, failed: null };
 /** How a step stands, by the programs' own words: null where it is out of the plan. */
 export const stepIs = (status: unknown): Step["state"] | null | undefined => STEP[String(status)];
+/** A goal as Codex and OmO tell it; null where there is none any more. */
+export function goalIn(goal: Json | null): Told[] {
+  const { objective, status }: Json = goal ?? {};
+  if (goal === null) return [{ type: "goal", goal: null }];
+  const state = status === "complete" ? "done" : /_limited$/.test(status) ? "limited" : status === "active" || status === "paused" || status === "blocked" ? status : "unknown";
+  return typeof objective === "string" && objective.trim() ? [{ type: "goal", goal: { text: objective.trim(), state } }] : [];
+}
 /** All of a plan, as each program names the title of a step. */
 export const planOf = (at: number | null, steps: unknown, title: string): Told[] => Array.isArray(steps) ? [{ type: "plan", at, steps: (steps as Json[]).flatMap((step) => {
   const state = stepIs(step?.["status"]) === undefined ? "open" : stepIs(step["status"]), words = step?.[title];
@@ -311,7 +320,7 @@ export function stretch(lines: readonly Line[], tell: (line: Json) => Told[], be
       if (item.type === "over" && words) words.ends = true;
       if (item.type === "queued" && item.text) if (item.out) leaves(item.text); else waits.push(item.text);
       if (item.type === "failed") { const asked = open.get(item.what) ?? [...open.values()].at(-1); if (asked) asked.failed = true; continue; }
-      if (item.type === "over" || item.type === "asked" || item.type === "edited" || item.type === "ended" || item.type === "wakes" || item.type === "schedule" || item.type === "queued" || item.type === "began" || item.type === "plan" || item.type === "step") continue;
+      if (item.type === "over" || item.type === "asked" || item.type === "edited" || item.type === "ended" || item.type === "wakes" || item.type === "schedule" || item.type === "queued" || item.type === "began" || item.type === "plan" || item.type === "step" || item.type === "goal") continue;
       // its place is there before its words are
       if (item.type === "text" && !item.text.trim() && !item.pictures) continue;
       if (item.type === "answer") {
@@ -537,6 +546,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
     },
     // it only grows
     mark: async (record) => String((await stat(record)).size),
+    size: async (record) => (await stat(record)).size,
     about: (record) => reading(record, async (file, size) => {
       // a picture in the first message makes one long line of it
       for (let first = WINDOW; ; first *= 4) {

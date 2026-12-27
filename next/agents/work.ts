@@ -1,4 +1,4 @@
-import type { Step, Task } from "../protocol/v1.ts";
+import type { Goal, Step, Task } from "../protocol/v1.ts";
 import type { Told } from "./jsonl.ts";
 import { summaryOf } from "./summary.ts";
 
@@ -16,7 +16,11 @@ export interface GoesOn {
 const STEPS = 100, ENDED = 10;
 
 type Call = Extract<Told, { type: "call" }>;
-type Kind = Pick<Call, "apart" | "until">;
+type Kind = Pick<Call, "apart" | "until"> & Pick<Task, "kind" | "model">;
+
+/** What a tool starts, by the names the agents give theirs. */
+const KINDS = [["helper", /^(?:agent|task|subagent|spawn_agent)$/i], ["monitor", /^monitor$/i], ["workflow", /^workflow$/i], ["command", /bash|shell|exec|command|terminal/i]] as const;
+const kindOf = (tool: string): Pick<Task, "kind"> => { const kind = KINDS.find(([, names]) => names.test(tool))?.[0]; return kind ? { kind } : {}; };
 
 /** Follows what a record tells, one after the other, for what an agent has started, and for the plan it keeps. */
 export class Work {
@@ -43,11 +47,18 @@ export class Work {
   #over: boolean;
   /** It has said its last word. */
   #rests = false;
+  goal: Goal | undefined;
+  /** For how long it was at the turns that are over, and from when to when at the last one. */
+  #worked = 0;
+  #at: { from: number; to: number } | null = null;
+  /** All that was ever said is told. */
+  readonly whole: boolean;
 
   /** `begins`: what is told goes back to where a turn began, or the record did. `steers`: a message before its turn is over got in on the way, which nothing else says. */
-  constructor(private begins: boolean, private readonly steers: boolean) { this.#over = begins; }
+  constructor(private begins: boolean, private readonly steers: boolean) { this.#over = begins; this.whole = begins; }
 
   take(item: Told): void {
+    this.#clock(item);
     if (item.type === "over") this.#rests = true; else if (item.type === "asked" || item.type === "call" || item.type === "text" || item.type === "thinking" || beginsTurn(item)) this.#rests = false;
     if (item.type === "call" || item.type === "over" || item.type === "user" || (item.type === "ended" && item.background === null)) this.#waits = null;
     if (item.type === "call") {
@@ -55,8 +66,9 @@ export class Work {
       this.#calls.set(item.call, { title: summaryOf(item), at: item.at, name: item.name, apart: item.apart, until: item.until });
     } else if (item.type === "over") this.#over = true;
     else if (item.type === "answer") this.#answered(item);
-    else if (item.type === "began") { if (!item.by || this.#calls.get(item.by.call)?.name === item.by.name) for (const { id, title } of item.tasks) this.#began(id, title, item.at); }
+    else if (item.type === "began") { if (!item.by || this.#calls.get(item.by.call)?.name === item.by.name) for (const { id, title, ...kind } of item.tasks) this.#began(id, title, item.at, kind); }
     else if (item.type === "ended") for (const id of item.background === null ? [...this.#tasks.keys()] : [item.background]) this.#ended(id, item);
+    else if (item.type === "goal") this.goal = item.goal ?? undefined;
     else if (item.type === "wakes") { this.#wakes = item.at; this.#rings = item.at ?? 0; }
     else if (item.type === "schedule") { if (item.off) this.#schedules.delete(item.id); else this.#schedules.set(item.id, item.at); }
     else if (item.type === "queued") {
@@ -81,6 +93,15 @@ export class Work {
     } else if (item.type === "user" && /^(?:\/|! )/.test(item.text)) this.#read(item.text);
   }
 
+  /** A turn lasts from what began it to the last that was said or done in it: nobody works between two of them. */
+  #clock(item: Told): void {
+    const begins = beginsTurn(item) && (!this.steers || this.#over);
+    if (begins || item.type === "over") { this.#worked = this.worked; this.#at = null; }
+    if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
+    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at) };
+  }
+  get worked(): number { return this.#worked + (this.#at ? this.#at.to - this.#at.from : 0); }
+
   /** Whether that was in its queue, where one for the shell stands without its `!`. */
   #read(text: string): boolean {
     const at = this.#queue.findIndex((one) => one.text === text || `! ${one.text}` === text);
@@ -89,11 +110,11 @@ export class Work {
   }
 
   #answered({ call, background, makes, waits }: Extract<Told, { type: "answer" }>): void {
-    const { title, at = null, name: _name, ...kind } = this.#calls.get(call) ?? {};
+    const { title, at = null, name = "", ...kind } = this.#calls.get(call) ?? {};
     this.#calls.delete(call);
     if (waits) this.#waits = { began: at };
     if (background && makes) this.made.add(background);
-    if (background) this.#began(background, title ?? background, at, kind);
+    if (background) this.#began(background, title ?? background, at, { ...kind, ...kindOf(name) });
   }
 
   /** One that goes on by a message is not called by that, and has run since it began, or anew where it had ended. */
@@ -101,7 +122,7 @@ export class Work {
     const known = this.#tasks.get(id);
     // the one that began last stands last
     if (known?.state !== "runs") this.#tasks.delete(id);
-    this.#tasks.set(id, { id, title: known?.title ?? title.slice(0, 300), state: "runs", began: known?.state === "runs" ? known.began : at, ended: null, turn: this.#turn, ...kind });
+    this.#tasks.set(id, { ...known?.kind && { kind: known.kind }, ...known?.model && { model: known.model }, id, title: known?.title ?? title.slice(0, 300), state: "runs", began: known?.state === "runs" ? known.began : at, ended: null, turn: this.#turn, ...kind });
   }
 
   #ended(id: string, { how = "done", at = null, rang }: Extract<Told, { type: "ended" }>): void {

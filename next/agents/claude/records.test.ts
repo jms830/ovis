@@ -267,3 +267,12 @@ it("knows that a turn is over, and that another one began of which nothing is to
   // somebody stopped it
   expect(await over(user("[Request interrupted by user]"))).toBe(true);
 });
+
+it("tells what Claude wrote for whoever comes back, without how that is turned off, and for how long it worked", async () => {
+  const file = join(folder, `${crypto.randomUUID()}.jsonl`), at = (seconds: number): string => new Date(Date.UTC(2026, 11, 28) + seconds * 1_000).toISOString();
+  const asks = (seconds: number): Json => user("go", { timestamp: at(seconds), promptSource: "typed", permissionMode: "default" }), answers = (seconds: number): Json => line({ type: "assistant", timestamp: at(seconds), message: { stop_reason: "end_turn", content: [{ type: "text", text: "Done." }] } });
+  writeFileSync(file, [asks(0), answers(18), line({ type: "system", subtype: "away_summary", timestamp: at(900), content: "It is done. Next: push it. (turn off recaps in /config)" }), asks(2_000), answers(2_060)].map((value) => `${JSON.stringify(value)}\n`).join(""));
+  expect((await records.read(file))!.entries.filter(({ type }) => type === "note")).toMatchObject([{ of: "recap", text: "It is done. Next: push it." }]);
+  const { worked, whole } = await records.work!(file, true);
+  expect({ worked, whole }).toEqual({ worked: 78_000, whole: true });
+});

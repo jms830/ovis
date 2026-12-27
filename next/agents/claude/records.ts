@@ -217,7 +217,7 @@ function tell(line: Json): Told[] {
     }), ...ranOn(line)];
     // where a conversation is shortened its summary follows
     // whether it goes on by itself then its screen tells, as long as that is so
-    case "system": return /^(?:Usage limit reached(?: again)? · set to continue automatically|Automatic continue cancelled)\b/.test(line["content"]) ? [] : line["subtype"] === "local_command" ? answered(line["content"]) : line["subtype"] === "compact_boundary" ? [{ type: "runs", runs: { context: null } }] : note(line["content"], /^Unknown command: /.test(line["content"]) ? { of: "output" } : {});
+    case "system": return /^(?:Usage limit reached(?: again)? · set to continue automatically|Automatic continue cancelled)\b/.test(line["content"]) ? [] : line["subtype"] === "local_command" ? answered(line["content"]) : line["subtype"] === "away_summary" ? note(line["content"]?.replace(/\s*\(turn off recaps in \/config\)\s*$/, ""), { of: "recap" }) : line["subtype"] === "compact_boundary" ? [{ type: "runs", runs: { context: null } }] : note(line["content"], /^Unknown command: /.test(line["content"]) ? { of: "output" } : {});
     default: return [];
   }
 }

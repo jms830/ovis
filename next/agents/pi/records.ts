@@ -46,7 +46,7 @@ function asked(text: string): string {
 /** What omp's and OmO's tools say of their plan and of what goes on: what they started, stopped, or found ended. */
 function behind(details: Json | undefined, at: number | null): Told[] {
   const { phases, task_id, status, kind, items, async: job, progress, jobs }: Json = details ?? {};
-  const began = (tasks: Json[], id: string, ...titles: string[]): Told => ({ type: "began", at, tasks: tasks.map((task) => ({ id: String(task[id]), title: String(titles.map((title) => task[title]).find(Boolean) ?? task[id]).split("\n")[0]! })) });
+  const began = (tasks: Json[], id: string, ...titles: string[]): Told => ({ type: "began", at, tasks: tasks.map((task) => { const model = task["resolved_model"]?.model_id; return { id: String(task[id]), title: String(titles.map((title) => task[title]).find(Boolean) ?? task[id]).split("\n")[0]!, kind: "helper", ...typeof model === "string" && { model } }; }) });
   return [
     ...Array.isArray(phases) ? planOf(at, phases.flatMap(({ tasks }: Json) => tasks ?? []), "content") : [],
     ...task_id && (status === "running" || kind === "revived") ? [began(items ?? [details], "task_id", "task_summary", "name")] : task_id && ENDS.test(status) ? [ended(task_id, status, at)] : [],
