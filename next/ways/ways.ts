@@ -3081,6 +3081,28 @@ export const WAYS: Ways = {
     ok(pc.typed[0]!.includes("> In [Image #1] it is red") && pc.typed[0]!.includes("[Image #2]") && pc.typed[0]!.endsWith("Image 2: /shop/.ovis/b.png"), pc.typed[0]);
   } },
 
+  "a label that is dragged into the box of another pane takes its picture along, though that has one of the same number": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1", "tab:pay-tab", "tab:export-tab");
+    pc.put({ kind: "workspace", id: "checkout", name: "checkout-api", panes: ["pay", "export"], tabs: ["both-tab"] }, { kind: "tab", id: "both-tab", name: "Both", shape: { split: "right", share: 0.5, first: { pane: "pay" }, second: { pane: "export" } }, alone: null });
+    await open();
+    await see(page.getByRole("region").nth(1));
+    const forms = page.locator(".composer form"), pay = forms.nth(0), other = forms.nth(1);
+    const picks = async (form: Locator, name: string): Promise<void> => { await form.locator("input[type=file]").setInputFiles({ name, mimeType: "image/png", buffer: Buffer.from(name) }); await until(async () => await form.locator("textarea").inputValue() === "[Image #1] "); };
+    await picks(pay, "a.png");
+    await picks(other, "b.png");
+    // what a browser does as somebody lets go of it
+    const does = (form: Locator, how: string, value: string, from: number, to: number): Promise<void> => form.locator("textarea").evaluate((field, [how, value, from, to]) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+      (field as unknown as { setSelectionRange(from: number, to: number): void }).setSelectionRange(from as number, to as number);
+      field.dispatchEvent(new InputEvent("input", { inputType: how as string, bubbles: true }));
+    }, [how, value, from, to] as const);
+    await does(pay, "deleteByDrag", "", 0, 0);
+    await does(other, "insertFromDrop", "[Image #1] [Image #1] ", 11, 22);
+    await until(async () => await other.locator("textarea").inputValue() === "[Image #1] [Image #2] " && await other.locator("li").count() === 2);
+    deepEqual((await other.locator("li").allTextContents()).map((row) => row.trim()), ["[Image #1]b.png", "[Image #2]a.png"]);
+    equal(await pay.locator("li").count(), 0);
+  } },
+
   "a message that waits for its pictures goes only with them, and only into the conversation it was written in": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
     pc.gone("question:q1");
     pc.another("pay", talk({ type: "text", text: "The first conversation" }));
@@ -3132,6 +3154,13 @@ export const WAYS: Ways = {
     await page.evaluate("comes()");
     await until(() => pc.typed.length === 2);
     equal(pc.typed.pop(), "pay gets [Image #1] Only this [Image #2] Only this [Image #3]  Image 1: /shop/.ovis/slow.png Image 2: /shop/.ovis/picture.png Image 3: /shop/.ovis/picture.png");
+    // what is written before the names moves them, and does not keep their pictures away
+    await puts();
+    await box(page).press("Home");
+    await page.keyboard.type("Oh. ");
+    await page.evaluate("comes()");
+    await has("Oh. Only this [Image #1] ", 1);
+    equal(pc.typed.length, 1);
     // whoever adds a file after that has not finished
     await puts();
     await picks("late.txt");
@@ -3158,7 +3187,9 @@ export const WAYS: Ways = {
     const sent = (name: string): string => `/home/me/shop/.ovis/${name}`;
     for (const name of ["2a1b2c3d-door.svg", "3a1b2c3d-one.svg"]) pc.files.set(sent(name), '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"/>');
     await open("/next/pane/count");
-    pc.another("count", talk({ type: "user", text: `Is [Image #2](left) like **[Image #1]** and [Image #7]?\nImage 2: ${sent("2a1b2c3d-door.svg")}\nImage 1: ${sent("3a1b2c3d-one.svg")}` }, { type: "text", text: "It is." }));
+    pc.another("count", talk({ type: "user", text: `Is [Image #2](left) like **[Image #1]** and [Image #7]?\nImage 2: ${sent("2a1b2c3d-door.svg")}\nImage 1: ${sent("3a1b2c3d-one.svg")}` }, { type: "text", text: "It is. See [this one][Image #1].\n\n[Image #1]: https://example.com/one" }));
+    // of an answer such a word is what it is in any text
+    await see(page.getByRole("log").getByRole("link", { name: "this one" }));
     const chat = page.getByRole("log"), label = (n: number): Locator => chat.getByRole("button", { name: `[Image #${n}]`, exact: true });
     await see(label(2));
     ok((await chat.locator(".me").textContent())!.includes("Is [Image #2](left) like [Image #1] and [Image #7]?"));

@@ -1,5 +1,5 @@
 import { inTime, kept, keptUnder, onKept, STORE_MS, write } from "./kept.ts";
-import { joined, type Pictures, samePictures, standing, withNames } from "./labels.ts";
+import { joined, labelOf, NO_PICTURES, numberedBeside, type Pictures, samePictures, standing, withNames } from "./labels.ts";
 import { later } from "./later.ts";
 import type { PcView } from "./pc.ts";
 import { uuid } from "./outbox.ts";
@@ -45,9 +45,10 @@ function put(place: string, words: string | null): boolean {
 
 /** What the store had, `was`, with what came into the box before it said so. */
 function withLate(was: Own, own: Own | undefined): Pick<Own, "files" | "pictures" | "text"> {
-  const stands = standing(was.text ?? "", new Map([...was.pictures ?? []].filter(([n]) => !own?.pictures?.has(n)))), { text, files, pictures } = joined({ files: was.files, pictures: stands, text: was.text ?? "" }, { files: own?.files ?? NOTHING, text: own?.text ?? "" }, "\n\n");
+  // the words of those here may stand elsewhere, so the earlier ones get other numbers
+  const now = own?.pictures ?? NO_PICTURES, here = `${own?.text ?? ""}${[...now.keys()].map(labelOf).join("")}`, { text, files, pictures } = numberedBeside({ text: here, pictures: now }, { text: "", ...was }), stands = standing(was.text ?? "", was.pictures);
   // the words of its other pictures stood elsewhere, and may have been written over since
-  return { text, files: [...Array.from(was.pictures ?? []).flatMap(([n, file]) => stands.has(n) ? [] : [file]), ...files], pictures: new Map([...pictures, ...own?.pictures ?? []]) };
+  return { text: [text, own?.text].filter(Boolean).join("\n\n"), files: [...Array.from(was.pictures ?? []).flatMap(([n, file]) => stands.has(n) ? [] : [file]), ...files, ...own?.files ?? NOTHING], pictures: new Map([...pictures, ...now]) };
 }
 
 /** Where an earlier release may have kept a key or a password, and writes one at any time while a tab is still open on it. */

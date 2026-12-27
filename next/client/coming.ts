@@ -26,7 +26,7 @@ export const isReading = ({ read, failed }: Coming): boolean => !read && failed 
  */
 export function attach(drafts: Drafts, pane: string, files: readonly File[], into: (files: readonly File[]) => boolean): void {
   if (files.length === 0) return;
-  const late = drafts.late(pane), stays = drafts.stays(pane), put = (files: readonly File[]): void => { if (!stays() || !into(files)) late(labelled(files)); };
+  const late = drafts.late(pane), stays = drafts.stays(pane), put = (files: readonly File[]): void => { if (!stays() || !into(files)) late(stays() && drafts.of(pane).to !== undefined ? /* an answer stays one */ { text: "", files } : labelled(files)); };
   afresh();
   drafts.comes = isComing;
   change(pane, { files: [...of(pane).files, ...files.map((file): One => { let leave = (): void => {}; const left = new Promise<void>((resolve) => { leave = resolve; }); return { file, put, left, leave }; })] });

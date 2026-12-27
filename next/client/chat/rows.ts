@@ -295,7 +295,7 @@ const nameIn = ({ conversation }: Of) => ({ id }: Entry): string => `${conversat
 function isSaid(entry: Entry, { text, files }: Message): boolean {
   if (entry.type !== "user") return false;
   // labels alone say nothing of which message it is
-  const mine = NAMED.test(text) ? "" : words(text), said = words(entry.text), pictures = files.filter(({ file }) => isPicture(file)).length;
+  const pictures = files.filter(({ file }) => isPicture(file)).length, mine = pictures > 0 && NAMED.test(text) ? "" : words(text), said = words(entry.text);
   // where the record has paths they tell it from another one with the same words
   if (files.some(({ path }) => path !== undefined) && attachedIn(entry.text, () => false).files.length > 0 && !files.some(({ path }) => path !== undefined && said.includes(words(path)))) return false;
   return files.length === 0 ? said === mine : mine ? said.startsWith(mine) : (pictures > 0 && entry.pictures === pictures) || files.some(({ name, path }) => said.includes(words(path ?? name)));
@@ -355,7 +355,7 @@ function isUnheard(item: Sent, view: ChatView): boolean {
  */
 export function isMissing({ request, what, state, entry, settled }: Sent, view: ChatView, sent: readonly Sent[], has: Places): boolean {
   if (what.kind !== "message" || state !== "delivered" || entry !== undefined || has.has(request) || UNWRITTEN.test(what.text) || view.from !== "record" || (what.begun ? view.before !== null || !isBegun(view.entries, settled!) : what.conversation !== view.conversation)) return false;
-  const place = what.begun ? 0 : placeOf(what, view) ?? null, mine = NAMED.test(what.text) ? "" : words(what.text), nameOf = nameIn(view), others = ownIn(sent, has);
+  const place = what.begun ? 0 : placeOf(what, view) ?? null, mine = what.files.some(({ file }) => isPicture(file)) && NAMED.test(what.text) ? "" : words(what.text), nameOf = nameIn(view), others = ownIn(sent, has);
   const holds = (said: string): boolean => mine ? ` ${said} `.includes(` ${mine} `) : what.files.some(({ name, path }) => said.includes(words(path ?? name)));
   return place !== null && view.entries.slice(place).every((said) => {
     const other = others.get(nameOf(said));

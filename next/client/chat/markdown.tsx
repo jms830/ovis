@@ -17,14 +17,11 @@ import { isFolder, isLined, isPath, pathsIn, sharedEnds } from "./paths.ts";
 import "../written.css";
 
 /** Reads the text only; what is shown is made here from what it read, so nothing an agent writes becomes HTML. */
-const reader = new Marked(cjkFriendly(), { breaks: true, extensions: formulas, tokenizer: {
+const readerWith = (more: Partial<Tokenizer> = {}): Marked => new Marked(cjkFriendly(), { breaks: true, extensions: formulas, tokenizer: { ...more,
   // `src/__tests__/a.ts` keeps its lines: `all` has what stood before the rest of it too
   emStrong: (rest, all) => rest.startsWith("_") && isLined(all.slice(0, all.length - rest.length), rest) ? undefined : false,
   // and with Windows the sign before them, `src\__tests__\a.ts`
   escape: (rest) => /^\\__\w{1,40}?__\\/.test(rest) ? undefined : false,
-  // the label of a picture says neither where a link leads nor is it one, whatever stands behind it
-  def: (from) => /^ {0,3}\[Image #\d+\]:/.test(from) ? undefined : false,
-  link: (from) => /^\[Image #\d+\]\(/.test(from) ? undefined : false,
   // only two strike out: with one, Korean and Japanese write from where to where ("3~6개를 300~800줄")
   del: (from) => from.startsWith("~~") ? false : undefined,
   table(src) {
@@ -32,6 +29,8 @@ const reader = new Marked(cjkFriendly(), { breaks: true, extensions: formulas, t
     return table && whole(table, (text) => this.lexer.inline(text));
   },
 } });
+/** `ofLabels` is for a message with pictures: the label of one says neither where a link leads nor is it one, whatever stands behind it. */
+const reader = readerWith(), ofLabels = readerWith({ def: (from) => /^ {0,3}\[Image #\d+\]:/.test(from) ? undefined : false as never, link: (from) => /^\[Image #\d+\]\(/.test(from) ? undefined : false as never });
 /** What a row has beyond its head, as `git log | head` that nobody escaped, stands in its last cell: the reader drops it, and half a command looks like a whole one. */
 function whole(table: Tokens.Table, tokensOf: (text: string) => Token[]): Tokens.Table {
   const count = table.header.length;
@@ -86,10 +85,10 @@ export type AsHtml = (tokens: readonly Token[], show: (token: Token) => ReactNod
 const isHtml = ({ type }: Token): boolean => type === "html";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  const html = useContext(Html), own = useContext(Own);
+  const html = useContext(Html), own = useContext(Own), opens = useContext(Labels), isNamed = Array.from(text.matchAll(/\[Image #(\d+)\]/g)).some(([, n]) => opens(Number(n)) !== null);
   // thousands of quotes in quotes are too deep for the stack; one such answer must not take the chat with it
   try {
-    const tokens = reader.lexer(text), links = JSON.stringify(tokens.links);
+    const tokens = (isNamed ? ofLabels : reader).lexer(text), links = JSON.stringify(tokens.links);
     // what only says where a link leads is not shown, but for one that no link takes: some write their sources so
     const all = text.toLowerCase(), taken = (token: Token): boolean => token.type === "def" && all.split(`[${token["tag"]}]`).length > 2;
     const show = (token: Token): ReactNode => <Block token={token} links={links} />, shown = tokens.some(isHtml) ? html(tokens.filter((token) => !taken(token)), show, { linked, pictured }) : undefined;

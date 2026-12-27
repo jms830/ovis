@@ -36,15 +36,17 @@ export function attachedIn(text: string, draws: (path: string) => boolean): { wo
     if (!draws(path)) return whole;
     let n = numbers.get(path) ?? 1;
     if (!files.includes(path)) {
-      // a line of its own may have that number already
-      for (const taken = new Set(numbers.values()); taken.has(n); n++);
+      // a line of its own may have that number already, or somebody's words
+      for (const taken = new Set([...numbers.values(), ...labelled(own)]); taken.has(n); n++);
       files.push(path);
       numbers.set(path, n);
     }
     return `${gap}[Image #${n}]`;
   });
-  return { words: numbers.size > 0 && NAMED.test(words) ? "" : words, own, files: [...files, ...behind], numbers };
+  const drawn = new Set([...numbers].flatMap(([path, n]) => draws(path) ? [n] : []));
+  return { words: NAMED.test(words) && labelled(words).every((n) => drawn.has(n)) ? "" : words, own, files: [...files, ...behind], numbers };
 }
+const labelled = (text: string): number[] => Array.from(text.matchAll(/\[Image #(\d+)\]/g), ([, n]) => Number(n));
 /** The labels of pictures and nothing else, ours or those that Claude Code writes: the pictures are drawn, and need no second bubble. */
 export const NAMED = /^\s*(?:\[Image #\d+\]\s*)+$/;
 /** What it was called where it came from. */

@@ -146,7 +146,7 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
 
   const composing = useRef(false);
   /** What the box held, for the labels in it; where files that are still read were chosen; and the pictures of what a change is about to bring. */
-  const steps = useRef(new Steps()), places = useRef(new Set<{ at: number }>()), brings = useRef(NO_PICTURES), making = useRef(false), last = useRef(0), held = useRef<{ from: number; to: number } | null>(null), pasting = useRef({ waits: 0, sends: null as { text: string; of: string | null } | null });
+  const steps = useRef(new Steps()), places = useRef(new Set<{ at: number; /** Names stand there, which move with what is put in before them. */ names?: true }>()), brings = useRef(NO_PICTURES), making = useRef(false), last = useRef(0), held = useRef<{ from: number; to: number } | null>(null), pasting = useRef({ waits: 0, sends: null as { text: string; of: string | null } | null });
   // what came from elsewhere is put into the box; what was typed there already stands in it, and what is being composed wins
   useLayoutEffect(() => {
     const { text, pictures = NO_PICTURES } = drafts.of(draftKey), field = box.current!;
@@ -170,15 +170,17 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
   const write = (text: string, files = drafts.of(draftKey).files, pictures = drafts.of(draftKey).pictures): void => { if (!making.current) { setMarked(0); setMoved(false); setClosed(""); setRefused(null); if (model.trouble) model.look(null); } if (steps.current.now?.text !== text) steps.current.begin(text, standing(text, pictures)); drafts.write(draftKey, { text, files, pictures, to: !text.trim() ? undefined : draft.text.trim() ? draft.to : asked?.question.id }); };
   /** What somebody, or `change`, did in the box. A label and its picture come and go together, and nothing of a label stays alone. */
   const edited = (how = ""): void => {
-    const { value: text, selectionStart: caret } = box.current!, { text: before, pictures: had } = steps.current.now!, by = how === "historyUndo" ? -1 : how === "historyRedo" ? 1 : null, change = changeOf(before, text, caret, held.current);
+    const { value: text, selectionStart: caret } = box.current!, { text: before, pictures: had } = steps.current.now!, by = how === "historyUndo" ? -1 : how === "historyRedo" ? 1 : null, isDrop = how === "insertFromDrop", change = changeOf(before, text, caret, isDrop ? { from: caret, to: caret } : held.current), dropped = isDrop ? moving : NO_PICTURES, stay = untouched(before, had, change);
     held.current = null;
-    const back = by && steps.current.go(text, by), pictures = back ?? standing(text, new Map([...how === "insertFromDrop" ? moving : [], ...untouched(before, had, change), ...brings.current]));
+    const back = by && steps.current.go(text, by), pictures = back ?? standing(text, new Map([...dropped, ...stay, ...brings.current]));
     moving = how === "deleteByDrag" ? had : NO_PICTURES;
     last.current = caret;
     if (!back) steps.current.add(text, pictures);
-    for (const place of places.current) place.at = follow(place.at, change, text);
+    for (const place of places.current) place.at = !place.names ? follow(place.at, change, text) : place.at >= change.to ? place.at + change.end - change.to : Math.min(place.at, change.from);
     write(text, undefined, pictures);
     setCaret(caret);
+    // one of another box may have the number of one that is here
+    if ([...dropped].some(([n, file]) => stay.has(n) && stay.get(n) !== file)) putIn({ text: text.slice(change.from, change.end), pictures: dropped }, change.from, change.end);
     const broken = by === null ? brokenBy(before, had, change) : [];
     if (broken.length > 0) composed(() => { for (const [from, to] of broken) replace(from, to, ""); });
   };
@@ -476,8 +478,9 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
     const { selectionStart, selectionEnd } = box.current!, [from, to] = wholly(selectionStart, selectionEnd);
     if (copied?.id === id) { putIn(copied, from, to); return true; }
     // of another tab: by their names until the store has given the pictures, so that nothing else goes in their place
-    putIn({ text: named!, pictures: NO_PICTURES }, from, to);
-    const place = { at: from };
+    const at = putIn({ text: named!, pictures: NO_PICTURES }, from, to);
+    if (at === null) return true;
+    const place = { at, names: true as const };
     places.current.add(place);
     const all = pasting.current;
     all.waits += 1;
@@ -490,7 +493,7 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
       const goes = sends !== null && box.current.value === sends.text;
       let came = false;
       if (box.current.value.startsWith(named!, place.at)) {
-        if (there?.id === id) composed(() => { came = now.current.putIn(there, place.at, place.at + named!.length); }); else setRefused(t.notPutIn);
+        if (there?.id === id) composed(() => { came = now.current.putIn(there, place.at, place.at + named!.length) !== null; }); else setRefused(t.notPutIn);
       }
       all.sends = goes && came ? { ...sends, text: box.current.value } : null;
       if (all.waits > 0 || !all.sends) return;
@@ -499,12 +502,18 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
     });
     return true;
   };
-  /** Says whether it had room. */
-  const putIn = (what: Omit<Copied, "id">, from: number, to: number): boolean => {
+  /** Says where it stands then; null where it had no room. */
+  const putIn = (what: Omit<Copied, "id">, from: number, to: number): number | null => {
     const { value } = box.current!, first = value.slice(0, from), last = value.slice(to), { before, text, after, pictures } = between(first, last, drafts.of(draftKey).pictures ?? NO_PICTURES, what);
-    if (before.length + text.length + after.length > MOST) { setRefused(t.tooMuch(MOST)); return false; }
+    if (before.length + text.length + after.length > MOST) { setRefused(t.tooMuch(MOST)); return null; }
     byHand();
-    const end = before.length + text.length, moved = [...places.current].map((place) => [place, place.at >= to && to > from ? end + place.at - to : place.at > from ? place.at < to ? before.length : end + place.at - to : Math.min(place.at, before.length)] as const);
+    const end = before.length + text.length, was = labelsIn(`${first}\0${last}`), are = labelsIn(`${before}\0${after}`);
+    const moved = [...places.current].map((place) => {
+      const isBehind = place.at > to || (place.at === to && (to > from || place.names)), at = isBehind ? from + 1 + place.at - to : Math.min(place.at, from);
+      // a number may have another length now
+      const grown = was.reduce((sum, label, i) => label.to <= at ? sum + are[i]!.to - are[i]!.from - label.to + label.from : sum, 0);
+      return [place, at + grown + (isBehind ? text.length - 1 : 0)] as const;
+    });
     if (before === first && after === last) replace(from, to, text, pictures);
     else {
       // those that were there have other numbers now
@@ -513,7 +522,7 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
     }
     // what is put in right behind it is still to come there
     for (const [place, at] of moved) place.at = at;
-    return true;
+    return before.length;
   };
   /** Whether the pane is still in the conversation `of`, in which somebody pressed Send. One that nobody knew then may be known by now. */
   const stays = (of: string | null): boolean => of === null || conversation() === of;
