@@ -150,7 +150,7 @@ export const AGENT_WAYS: Ways = {
   "on a phone Antigravity reports its finish once across a watch, and still reports an error": { async walk({ page, pc, open }) {
     const agent = { id: "agy", name: "Antigravity" }, title = "Watch the build";
     pc.change("retry", { agent, title, status: "working", since: Date.now() - 120_000 });
-    await open("/next/pane/count");
+    await open("/pane/count");
     await see(page.getByRole("heading", { name: "재고 세기" }));
     const news = page.getByRole("region", { name: "News from other panes" });
     pc.change("retry", { status: "done", backgroundCount: 2, since: Date.now() });

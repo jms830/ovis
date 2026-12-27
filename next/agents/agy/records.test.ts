@@ -276,7 +276,7 @@ it("reads macOS presence locks from lsof -Fn, shares in-flight calls, keeps answ
   } finally { forgetPresenceCache(); }
 });
 
-it("ends a bare compact at its checkpoint, while a normal empty planner reply ends", async () => {
+it("ends a bare compact at its checkpoint, and no later turn at one in its middle", async () => {
   const compact = async (...lines: Json[]): Promise<boolean[]> => {
     const file = join(folder, crypto.randomUUID());
     writeFileSync(file, [{ type: "USER_INPUT", status: "DONE", content: "/compact" }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(""));
@@ -284,5 +284,8 @@ it("ends a bare compact at its checkpoint, while a normal empty planner reply en
     return [work.activity?.working === true, work.activity?.source === "checkpoint"];
   };
   expect(await compact({ type: "CHECKPOINT", status: "DONE", created_at: "2026-12-24T03:19:26Z" })).toEqual([false, true]);
-  expect(await compact({ type: "PLANNER_RESPONSE", status: "DONE", content: "" })).toEqual([false, false]);
+  // a watch wakes it, before that checkpoint or after it, and the next one comes while it works
+  const checkpoint = { type: "CHECKPOINT", status: "DONE" }, wake = { type: "SYSTEM_MESSAGE", source: "SYSTEM", status: "DONE", content: "[Message] sender=a/task-1 content=The build is done" }, call = { type: "PLANNER_RESPONSE", status: "DONE", content: "", tool_calls: [{ name: "view_file", args: {} }] };
+  expect(await compact(checkpoint, wake, call, checkpoint)).toEqual([true, false]);
+  expect(await compact(wake, call, checkpoint)).toEqual([true, false]);
 });
