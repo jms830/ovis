@@ -283,7 +283,7 @@ it("tells what Claude wrote for whoever comes back, without how that is turned o
   const { worked, whole } = await records.work!(file, true);
   expect({ worked, whole }).toEqual({ worked: 78_000, whole: true });
   // nobody works while a person is asked
-  const other = join(folder, `${crypto.randomUUID()}.jsonl`), asked = line({ type: "assistant", timestamp: at(10), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }] } });
+  const other = join(folder, `${crypto.randomUUID()}.jsonl`), asked = line({ type: "assistant", timestamp: at(10), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }, { type: "tool_use", id: "r", name: "Read", input: {} }] } });
   writeFileSync(other, [asks(0), asked, answers(3_610), line({ type: "assistant", timestamp: at(3_620), message: { stop_reason: "end_turn", content: [{ type: "text", text: "All of it." }] } })].map((value) => `${JSON.stringify(value)}\n`).join(""));
   expect((await records.work!(other, true)).worked).toBeLessThan(21_000);
 });

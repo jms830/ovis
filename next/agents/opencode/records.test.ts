@@ -156,7 +156,24 @@ it("reads a conversation of OpenCode 1, whose messages have their words in rows 
   const bare = (await records.read(record, { after: next.after }))!;
   expect(bare.entries).toEqual([]);
   old.run("INSERT INTO part VALUES ('prt_99', 'msg_3', 2000, ?)", [JSON.stringify({ type: "text", text: "wrong" })]);
-  expect((await records.read(record, { after: bare.after }))!.entries).toMatchObject([{ text: "wrong" }]);
+  const begun = (await records.read(record, { after: bare.after }))!;
+  expect(begun.entries).toMatchObject([{ text: "wrong" }]);
+  old.run("INSERT INTO part VALUES ('prt_991', 'msg_3', 2000, ?)", [JSON.stringify({ type: "file", filename: "till.png" })]);
+  expect((await records.read(record, { after: begun.after }))!.entries).toMatchObject([{ text: "wrong", files: ["till.png"] }]);
+  // another model answers it, and has counted nothing yet
+  says("msg_4", 2_000, { role: "assistant", modelID: "small-pickle" });
+  expect(await records.ran!(record)).toEqual({ model: "small-pickle" });
+  says("msg_5", 2_001, { role: "assistant", modelID: "big-pickle" });
+  expect(await records.ran!(record)).toEqual({ model: "big-pickle" });
+  old.run("DELETE FROM message WHERE id = 'msg_5'");
+  old.run("DELETE FROM message WHERE id = 'msg_4'");
+  // a summary has its text once it is done
+  says("msg_6", 2_002, { role: "assistant", summary: true });
+  const shortens = (await records.read(record))!;
+  old.run("INSERT INTO part VALUES ('prt_992', 'msg_6', 2002, ?)", [JSON.stringify({ type: "text", text: "The gist" })]);
+  old.run("UPDATE message SET data = ? WHERE id = 'msg_6'", [JSON.stringify({ role: "assistant", summary: true, time: { created: 2_002, completed: 2_003 } })]);
+  expect((await records.read(record, { after: shortens.after }))!.entries).toMatchObject([{ type: "note", of: "summary", text: "The gist" }]);
+  old.run("DELETE FROM message WHERE id = 'msg_6'");
   old.run("UPDATE session SET revert = ?", [JSON.stringify({ messageID: "msg_3" })]);
   expect((await records.read(record))!.entries).toHaveLength(3);
   expect(await records.about(record)).toEqual({ resume: "ses_1", folder: "/shop", title: "The till", at: 7 });

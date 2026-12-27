@@ -100,9 +100,10 @@ function firstRows(store: Database, id: string, undone: string | undefined, fold
   const ROW = `SELECT m.id, m.data, m.time_created * ${TIES} + (SELECT count(*) FROM message AS o WHERE o.session_id = m.session_id AND o.time_created = m.time_created AND o.id < m.id) AS seq FROM message AS m WHERE m.session_id = ?`;
   const end = undone === undefined ? Infinity : store.query<Row, [string, string]>(`${ROW} AND m.id = ?`).get(id, undone)?.seq ?? Infinity;
   return (from, to, most) => store.query<Row, [string, number, number, number, number, number]>(`${ROW} AND m.time_created >= ? AND m.time_created <= ? AND seq >= ? AND seq < ? ORDER BY m.time_created DESC, m.id DESC LIMIT ?`)
-    .all(id, Math.floor(from / TIES), Math.min(to, end, Number.MAX_SAFE_INTEGER) / TIES, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(({ id: message, seq, data }) => {
-      const parts = store.query<{ data: string }, [string]>("SELECT data FROM part WHERE message_id = ? ORDER BY time_created, id").all(message).map((part) => JSON.parse(part.data) as Json);
-      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder, ...!parts.some((part) => part["type"] === "text" && !part["synthetic"]) && { bare: true } } };
+    .all(id, Math.floor(from / TIES), Math.min(to, end, Number.MAX_SAFE_INTEGER) / TIES, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(({ id: named, seq, data }) => {
+      const parts = store.query<{ data: string }, [string]>("SELECT data FROM part WHERE message_id = ? ORDER BY time_created, id").all(named).map((part) => JSON.parse(part.data) as Json);
+      const message = JSON.parse(data) as Json;
+      return { at: seq, end: seq + 1, value: { ...asSecond(message, parts), folder, ...message["role"] === "user" && { comes: true } } };
     });
 }
 
@@ -128,8 +129,8 @@ function conversation<Result>(record: string, read: (rows: Rows, undone: string 
   ).all(id, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(line), undone);
 }
 
-/** The answer being written, which is read again, as is a message of OpenCode 1 whose words come a moment after it. */
-const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : value["bare"] === true && behind.length < 2;
+/** The answer being written, which is read again, as is a message of OpenCode 1 until an answer to it is there: its parts come one after the other. A summary has its text once it is done. */
+const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : behind.length === 0 && (value["comes"] === true || (value["type"] === "compaction" && value["status"] === "running"));
 /** The answer being written stands in one of the last rows, before what was sent meanwhile. */
 const markOf = (rows: Rows): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
 
@@ -138,7 +139,7 @@ export const records: Records = {
   read: (record, from = {}) => Promise.resolve(conversation(record, (rows) => {
     const page = (lines: readonly Line[], before: string | null, next = 0, seen = -1): Stretch => {
       const last = lines.at(-1), told = stretch(lines, tell, before, last?.end ?? next, rowsBefore(lines, tell, rows, from));
-      const writing = lines.slice(-2).find((line, at, few) => line === last ? isWritten(line, []) : line.value["bare"] && isWritten(line, few.slice(at + 1)))?.at ?? Infinity;
+      const writing = last && isWritten(last, []) ? last.at : Infinity;
       return { ...told, after: `${Math.min(Number(told.after), writing)}.${last?.at ?? seen}` };
     };
     if ("after" in from) {
@@ -179,7 +180,10 @@ export const records: Records = {
     return Promise.resolve(store.query(`SELECT 1 FROM ${sessionsIn(store)} WHERE id = ? AND parent_id = ?`).get(task, record.slice(cut + 1)) ? `${path}#${task}` : null);
   },
   ran: (record) => Promise.resolve(conversation(record, (rows) => {
-    const last = rows(0, Infinity, 20).findLast(({ value }) => value["type"] === "assistant" && value["tokens"])?.value, model = last?.["model"]?.id ?? last?.["modelID"], { input = 0, cache }: Json = last?.["tokens"] ?? {}, tokens = input + (cache?.read ?? 0) + (cache?.write ?? 0);
+    const modelIn = (value: Json | undefined): unknown => value?.["model"]?.id ?? value?.["modelID"], heldBy = ({ tokens }: Json): number => (tokens?.input ?? 0) + (tokens?.cache?.read ?? 0) + (tokens?.cache?.write ?? 0);
+    const answers = rows(0, Infinity, 20).flatMap(({ value }) => value["type"] === "assistant" ? [value] : []), model = modelIn(answers.at(-1));
+    // one that is still written counts nothing yet, and what stands before another model's is no count of now
+    const tokens = answers.slice(answers.findLastIndex((value) => modelIn(value) !== model) + 1).map(heldBy).findLast((held) => held > 0) ?? 0;
     return { ...typeof model === "string" && { model }, ...tokens > 0 && { tokens } };
   })),
   detail: (record, entry) => Promise.resolve(conversation(record, (rows) => {
