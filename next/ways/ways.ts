@@ -4049,7 +4049,7 @@ export const WAYS: Ways = {
     equal(await page.locator(".composer").getByRole("button", { name: /delegated/ }).count(), 0);
     // turned on in another tab it comes to the chat that is open here
     const other = await page.context().newPage();
-    await other.goto(new URL("/next/settings/chat", page.url()).href);
+    await other.goto(new URL("/settings/chat", page.url()).href);
     await tap(other.getByRole("switch", { name: "Show delegated tasks" }));
     await until(async () => await other.evaluate(`localStorage["ovis:show-delegated-tasks"]`) === "true");
     await other.close();
@@ -4061,7 +4061,7 @@ export const WAYS: Ways = {
     await see(all.getByText(/^Delegated to Codex · no longer waited for/));
     deepEqual(pc.typed, ["pay takes back d1"]);
     await all.getByRole("link", { name: /Test the export/ }).tap();
-    await until(() => new URL(page.url()).pathname === "/next/pane/export");
+    await until(() => new URL(page.url()).pathname === "/pane/export");
   } },
 
   "on a PC what runs beside the answer opens over the box and goes with Escape": { size: { width: 1280, height: 800 }, async walk({ page, pc, open }) {
@@ -13159,7 +13159,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
       globalThis.setTimeout = ((done: () => void, ms?: number) => wait(done, ms === 6_000 ? 60_000 : ms)) as typeof setTimeout;
       globalThis.WebSocket = class extends WebSocket { constructor(url: string) { super(url.replace("/v1/", "/none/")); } } as typeof WebSocket;
     });
-    await open("/next/settings/appearance");
+    await open("/settings/appearance");
     const dark = page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "Dark" });
     await see(dark);
     await until(() => news === 1);

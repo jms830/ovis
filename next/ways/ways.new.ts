@@ -399,7 +399,7 @@ export const NEW_WAYS: Ways = {
 
   "an earlier session is found by its agent and by its words": { size: { width: 390, height: 844 }, async walk({ page, pc, open }) {
     pc.gone("question:q1");
-    await open("/next/new/checkout/earlier");
+    await open("/new/checkout/earlier");
     const popup = page.getByRole("dialog", { name: /^Earlier sessions/ }), rows = popup.locator("li");
     await see(rows.first());
     equal(await rows.count(), 3);
