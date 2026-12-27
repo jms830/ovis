@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import type { Page } from "playwright-core";
 import type { Way } from "./run.ts";
+import { talk } from "./shop.ts";
 import { gone, see, until, type Ways } from "./ways.ts";
 
 /** What a person does with one file: reads a long one, goes to a heading in it, takes a picture along. */
@@ -14,7 +15,7 @@ const top = (page: Page, name: string): Promise<number> => page.locator("article
 const contents = async ({ page, pc, open }: Way): Promise<void> => {
   pc.files.set(`${SHOP}/plan.md`, `<p align="center">A plan</p>\n\n# <img src="logo.svg" alt=""> The \`plan\` & more <name>\n\n## Use <time> or <b>not</b>\n\n> ## Not one of them\n\n${parts(100)}<details><summary>Folded</summary>\n\n### Part 7\n\nThe end.\n\n</details>\n\nBehind it.\n`);
   pc.files.set(`${SHOP}/note.md`, "# Alone\n\nWords.");
-  await open("/next/pane/pay/file/plan.md");
+  await open("/pane/pay/file/plan.md");
   const button = page.getByRole("button", { name: "Contents" }), row = page.getByRole("menu").or(page.getByRole("dialog"));
   await see(page.locator("article").getByRole("heading", { name: "Use <time> or not" }));
   await button.click();
@@ -39,7 +40,7 @@ const contents = async ({ page, pc, open }: Way): Promise<void> => {
   // its source has none, nor has a file with one heading
   await page.getByRole("button", { name: "Source" }).click();
   equal(await button.count(), 0);
-  await open("/next/pane/pay/file/note.md");
+  await open("/pane/pay/file/note.md");
   await see(page.getByRole("heading", { name: "Alone" }));
   equal(await button.count(), 0);
 };
@@ -51,7 +52,7 @@ export const FILE_WAYS: Ways = {
     // with tags at both of its ends, as a README has them
     pc.files.set(`${SHOP}/long.md`, `<p align="center"><b>Logo</b></p>\n\n<p align="center">\n\n**In the middle**\n\n</p>\n\n<div>\n\nIt grew.[^1]\n\n${parts(700)}See [the source][here].\n\n[^1]: From the office\n\n<details><summary>More</summary>\n\nWithin\n\n</details>\n\nLast words.\n\n[here]: https://example.com/\n`);
     await page.addInitScript(watched);
-    await open("/next/pane/pay/file/long.md");
+    await open("/pane/pay/file/long.md");
     await see(page.getByRole("heading", { name: "Part 0", exact: true }));
     await see(page.getByText("Last words."));
     equal(await page.getByText("In the middle").evaluate((words) => getComputedStyle(words as unknown as Element).textAlign), "center");
@@ -82,12 +83,60 @@ export const FILE_WAYS: Ways = {
     ok(anew.length > 10 && Math.max(...anew) <= 60, `so many came at once: ${anew.join()}`);
     ok(await page.evaluate("window.least") as number >= 690);
   } },
+  "a footnote of a long file leads to its other end also before that is drawn, and never into the text that stood there before": { async walk({ page, pc, open }) {
+    // pressed in the turn in which it comes, when the other end cannot be there yet
+    await page.addInitScript(`{ window.press = null; window.early = []; new MutationObserver(() => {
+      const one = window.press && document.querySelector(window.press.what);
+      if (!one) return;
+      window.early.push(document.querySelector(window.press.lacks) === null);
+      window.press = null;
+      one.click();
+    }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); window.press = { what: ".footnote-ref[data-note]", lacks: ".footnote" }; }`);
+    const at = (what: string): Promise<boolean> => page.evaluate(`(() => { const one = document.activeElement, { top, bottom } = one.getBoundingClientRect(); return one.matches(${JSON.stringify(what)}) && !one.closest("[data-was]") && top >= 0 && bottom <= innerHeight; })()`);
+    pc.files.set(`${SHOP}/long.md`, `It grew.[^1]\n\n${parts(300)}[^1]: From the office`);
+    await open("/pane/pay/file/long.md");
+    await until(() => at(".footnote"));
+    await page.getByLabel("Back to footnote 1 in the text").press("Enter");
+    await until(() => at(".footnote-ref"));
+    // the note stands first here, and its number last: whoever goes back while the text is replaced comes to the new one
+    pc.files.set(`${SHOP}/note.md`, `[^1]: The old office\n\n${parts(300)}It grew.[^1]`);
+    await open("/pane/pay/file/note.md");
+    await page.getByLabel("Footnote 1", { exact: true }).press("Enter");
+    await until(() => at(".footnote"));
+    await page.evaluate("window.early = []; window.gone = []; document.addEventListener('focusin', ({ target }) => { window.gone.push(target.closest('[data-was]') !== null); }); new MutationObserver(() => { if (window.press === null && window.early.length === 0 && document.querySelector('.footnote')?.textContent.includes('new office')) window.press = { what: '.footnote-back', lacks: '.some:not([data-was]) .footnote-ref' }; }).observe(document.querySelector('article'), { childList: true, subtree: true, characterData: true }); undefined");
+    pc.files.set(`${SHOP}/note.md`, `[^1]: The new office\n\n${parts(300).replaceAll("## Part", "## Step")}It grew again.[^1]`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await see(page.getByText("It grew again."));
+    await until(() => at(".footnote-ref"));
+    deepEqual(await page.evaluate("[window.early, window.gone.includes(true)]"), [[true], false]);
+    // and what was wanted in a text that is gone leads nowhere in the ones after it: its last number is pressed as its note is gone already
+    await page.evaluate("window.early = []; document.activeElement.blur(); window.press = { what: '[data-was] .footnote-ref', lacks: '[data-was] .footnote' }; undefined");
+    for (const name of ["Third", "Fourth"]) {
+      pc.files.set(`${SHOP}/note.md`, `It grew.[^1]\n\n${parts(300).replaceAll("## Part", `## ${name}`)}[^1]: The ${name} office`);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await see(page.getByText(`The ${name} office`));
+      await until(async () => await page.locator("[data-was]").count() === 0);
+    }
+    deepEqual(await page.evaluate("[window.early, document.activeElement.matches('.footnote')]"), [[true], false]);
+  } },
+  "whoever goes on in the chat is not brought back to the footnote of a file that comes only then": { ...PC, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.chats.set("pay", talk({ type: "user", text: "Why?" }, { type: "text", text: "It fell.[^1] See docs/long.md.\n\n[^1]: From the shop" }));
+    await open();
+    await see(page.getByText("From the shop"));
+    // both are pressed as a screen reader does it, in the turn in which the file's number comes
+    await page.evaluate("window.both = false; new MutationObserver(() => { const one = document.querySelector('.of-file .footnote-ref[data-note]'); if (!one || window.both) return; window.both = document.querySelector('.of-file .footnote') === null; one.click(); document.querySelector('.chat .footnote-ref').click(); }).observe(document, { childList: true, subtree: true }); undefined");
+    pc.files.set(`${SHOP}/docs/long.md`, `It grew.[^1]\n\n${parts(300)}[^1]: From the office`);
+    await page.getByRole("log").getByRole("link", { name: "long.md" }).click();
+    await see(page.locator(".of-file").getByText("From the office"));
+    deepEqual(await page.evaluate("[window.both, document.activeElement.matches('.chat .footnote')]"), [true, true]);
+  } },
   "a Markdown file that takes too long to read shows its source, and the page goes on": { async walk({ page, pc, open }) {
     // the reader needs half a minute for the first, and the second is one paragraph
     pc.files.set(`${SHOP}/sums.md`, "$$ a\n".repeat(20_000));
     pc.files.set(`${SHOP}/log.md`, "2026-12-28 01:02:03 [info] src/server/a.ts:12 did _y_\n".repeat(1_500));
     for (const [name, line] of [["sums.md", "$$ a"], ["log.md", /^2026-12-28/]] as const) {
-      await open(`/next/pane/pay/file/${name}`);
+      await open(`/pane/pay/file/${name}`);
       await see(page.getByText("This text takes too long to lay out, so its source is shown."));
       await see(page.getByText(line));
       equal(await page.getByRole("button", { name: "Source" }).getAttribute("aria-pressed"), "true");
@@ -99,7 +148,7 @@ export const FILE_WAYS: Ways = {
   "a picture in a file box is copied with one press": { on: "chromium", async walk({ page, pc, open }) {
     pc.files.set(`${SHOP}/chart.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="210" height="100"><rect width="210" height="100" fill="teal"/></svg>');
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await open("/next/pane/pay/file/chart.svg");
+    await open("/pane/pay/file/chart.svg");
     await until(() => page.getByRole("img", { name: "chart.svg" }).evaluate((image) => (image as unknown as HTMLImageElement).naturalWidth === 210));
     // all pages share the clipboard, and another one may copy at any time: what the browser took from this one is looked at
     await page.evaluate("{ const { clipboard } = navigator, { write } = clipboard; clipboard.write = async (all) => { if (globalThis.refuses) throw new Error('no'); await write.call(clipboard, all); globalThis.took = all; }; }");
@@ -110,7 +159,7 @@ export const FILE_WAYS: Ways = {
     await page.getByRole("button", { name: "Copy image" }).tap();
     await see(page.getByText("The image could not be copied."));
     // a text has no such button
-    await open("/next/pane/pay/file/README.md");
+    await open("/pane/pay/file/README.md");
     await see(page.getByRole("button", { name: "Edit", exact: true }));
     equal(await page.getByRole("button", { name: "Copy image" }).count(), 0);
   } },

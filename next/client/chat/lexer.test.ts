@@ -18,6 +18,10 @@ it("draws a long text in parts, of which none ends within a tag that is closed f
 
 it("ends an address before a footnote that the text has, or that may still come while it grows", () => {
   const links = (text: string, grows?: boolean): string[] => { const all: string[] = []; void reader.walkTokens(tokensOf(text, grows), (token: Token) => { if (token.type === "link") all.push(String(token["href"])); }); return all; };
+  // and nothing of that is left for a few words that are read by themselves after it
+  const alone = (): unknown => (reader.Lexer.lexInline("https://a.example/x[^1]", reader.defaults)[0] as Token & { href: string }).href;
+  links("https://a.example/x[^1]", true);
+  expect(alone()).toBe("https://a.example/x[^1]");
   expect([links("https://a.example/x[^1]\n\n[^1]: Here"), links("https://a.example/x[^1]", true), links("https://a.example/x[^1]")]).toEqual([["https://a.example/x"], ["https://a.example/x"], ["https://a.example/x[^1]"]]);
 });
 
