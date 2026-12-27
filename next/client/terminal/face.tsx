@@ -16,7 +16,7 @@ import { cameAlone, go, overlays } from "../go.ts";
 import { useHanded } from "../handed.ts";
 import { press, useKey, written } from "../keys.ts";
 import { type Attached, openedIn } from "../outbox.ts";
-import { useNow } from "../parts.tsx";
+import { useNarrow, useNow } from "../parts.tsx";
 import { isOn, linkTo, pcOf, questionIn } from "../pcs.ts";
 import { isHeic } from "../photo.ts";
 import { handOver, leave, typesAhead } from "../typed-ahead.ts";
@@ -209,6 +209,11 @@ const SAY_MS = 1_500, DIM_MS = 4_000;
 function Notices({ children, ...given }: Parameters<typeof said>[0] & { children: ReactNode }) {
   const [, tick] = useState(0), { line: { state, since }, shown: { ready, grid } } = given;
   const input = state === "live" && (given.line.confirming || given.line.held !== null || given.line.unsure !== null);
+  const narrow = useNarrow(), [upper, setUpper] = useState(false);
+  const follow = narrow && input && !given.shown.above;
+  useLayoutEffect(() => {
+    if (follow) return given.box.view.watchCursorHalf(setUpper);
+  }, [given.box, follow]);
   const away = state === "opening" || state === "lost", waits = away || (state === "live" && !ready);
   useEffect(() => {
     if (!waits) return;
@@ -217,7 +222,7 @@ function Notices({ children, ...given }: Parameters<typeof said>[0] & { children
   }, [waits]);
   return <>
     {waits && grid && Date.now() - since > DIM_MS && <div className="pointer-events-none absolute inset-0 bg-bg opacity-50" />}
-    <div className={`pointer-events-none absolute inset-x-2 ${input ? "bottom-2 wide:bottom-auto wide:top-2 wide:group-data-finding/canvas:top-14" : "top-2 group-data-finding/canvas:top-14"} z-10 mx-auto flex max-w-140 flex-col gap-1.5`}>{said(given)}{children}</div>
+    <div className={`pointer-events-none absolute inset-x-2 ${follow && upper ? "bottom-2" : "top-2 group-data-finding/canvas:top-14"} z-10 mx-auto flex max-w-140 flex-col gap-1.5`}>{said(given)}{children}</div>
   </>;
 }
 

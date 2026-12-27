@@ -557,6 +557,20 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       const line = text.getLine(text.viewportY + row);
       return Array.from({ length: term.cols }, (_, col) => { const cell = line?.getCell(col); return cell?.getWidth() === 0 ? "" : cell?.getChars() || " "; });
     }),
+    /** While a notice is visible, keep it out of the half that holds the cursor. */
+    watchCursorHalf(tell: (upper: boolean) => void): () => void {
+      const look = (): void => {
+        if (moved || text.viewportY !== text.baseY || !term.cursorShown) { tell(false); return; }
+        const frame = grid.getBoundingClientRect();
+        const y = fold.active ? (fold.edges(text.cursorY)?.cursor ?? Infinity) - host.scrollTop
+          : frame.top - host.getBoundingClientRect().top + (text.cursorY + 1) * frame.height / term.rows;
+        tell(y > 0 && y < host.clientHeight / 2);
+      };
+      const subscription = term.onRender(look);
+      host.addEventListener("scroll", look, true);
+      look();
+      return () => { subscription.dispose(); host.removeEventListener("scroll", look, true); };
+    },
     /** where on the page its rows show, and how high one is */
     get place(): { top: number; bottom: number; row: number } {
       const box = grid.getBoundingClientRect(), room = host.getBoundingClientRect();

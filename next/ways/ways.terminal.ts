@@ -535,6 +535,29 @@ export const TERMINAL_WAYS: Ways = {
     equal(await page.evaluate(() => (window as unknown as { went?: string }).went), address);
   } },
 
+  "a phone puts the input wait below an upper cursor and above a lower prompt": { async walk({ page, pc, open }) {
+    const terminal = pc.terminal("pay");
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    await tap(canvas(page));
+    terminal.quiet = true;
+    await page.keyboard.type("once");
+    const note = page.getByText("Waiting for the PC to confirm input…", { exact: true });
+    await see(note);
+    const outside = async (edge: "bottom" | "top"): Promise<boolean> => {
+      const area = await canvas(page).boundingBox(), bounds = await note.boundingBox();
+      if (!area || !bounds) return false;
+      const middle = area.y + area.height / 2;
+      return edge === "bottom" ? bounds.y > middle : bounds.y + bounds.height < middle;
+    };
+    await until(() => outside("bottom"));
+    terminal.print("\x1b[999;1HAllow this command?");
+    await shows(page, "Allow this command?");
+    await until(() => outside("top"));
+    equal(terminal.typed, "once");
+  } },
+
   "a phone waiting for the PC to confirm input leaves the first prompt visible": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.print("$ ");

@@ -404,6 +404,18 @@ it("gives what is not typed as a text to write on, in a shell only up to an Ente
   expect(line.close()).toBe("sudo make");
 });
 
+
+it("dropping the whole line held for an unknown question leaves no confirmation wait", async () => {
+  question = undefined;
+  await gap(2_000, "ls", "\r");
+  for (const end = performance.now() + 2000; !line.line().confirming && performance.now() < end;) await Bun.sleep(10);
+  expect(line.line().confirming).toBe(true);
+  ahead += 6_000;
+  await is("", "ls⏎");
+  line.settle(false);
+  expect([typed, line.line().confirming, line.line().held]).toEqual(["", false, null]);
+});
+
 it("a burst with continuing receipts never says it is waiting, but a repeated count does not hide a stall", () => {
   jest.useFakeTimers();
   try {
