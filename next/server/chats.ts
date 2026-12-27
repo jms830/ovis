@@ -81,7 +81,9 @@ export class Chats {
     const here = { terminal, folder: running.folder, processes: running.processes, agent, program };
     // A live selection takes precedence even at rest, and before the cache. A
     // side chat is a different view of the same process and cannot use its id.
-    const proof = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => null);
+    // A reader that cannot inspect this process is missing evidence. Keep the
+    // text fallback available. Readers return null only for a positive conflict.
+    const proof = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
     const newest = (): boolean => (this.#known.get(pane)?.order ?? 0) < order;
     const now = { pid, agent: agent.id, mark, busy, at, order };
     if (proof != null) {
@@ -218,9 +220,12 @@ export class Chats {
    * A terminal-only action names no record: its target is the pane's process. */
   async hasLeft(pane: string, conversation?: string | null, said = "", check: { stopping?: true; program?: string | undefined } = {}): Promise<boolean> {
     const before = this.#known.get(pane);
-    if (conversation == null && !before && !check.program) return !(await this.runtime.state(pane))?.agent;
+    // An unnamed action on an unproven pane follows the terminal's ordinary
+    // path. A prior proof still protects an unnamed action from a switch.
+    if (conversation == null && !before?.proven && !check.program) return !(await this.runtime.state(pane))?.agent;
     const { agent, program, processes, chat, disputed, begun, held } = await this.find(pane, said, true);
     if (!agent || (check.program && program !== check.program)) return true;
+    if (conversation == null && !before?.proven && !check.program) return false;
     const current = this.#known.get(pane);
     for (const at of [before, current]) if (at && (agent.id !== at.agent || processes[0]?.pid !== at.pid)) return true;
     const selected = chat?.sure ? chat.conversation : begun;

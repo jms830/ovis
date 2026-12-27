@@ -19,6 +19,7 @@ import { viewerSelection } from "../approvals/codex-selection.ts";
 import { launchFolder } from "../approvals/codex-server-wire.ts";
 import { agentGet, type ProcessInfo } from "../herdr/client.ts";
 import { optionValue } from "../herdr-core/codex-executable.ts";
+import { capabilities } from "../runtime/capabilities.ts";
 
 /**
  * Only this terminal's foreground processes. Never pass the PID of a shared app-server
@@ -86,11 +87,11 @@ const readers: Readonly<Record<string, Reader>> = {
     const session = await piTranscriptPath(pane, undefined, { processInfo: foreground(pane, running), confirmExtensionSession: fresh, allowFresh: true });
     return session ? "path" in session ? session.path : { begun: session.unwritten.path } : undefined;
   },
-  async omp(pane, running, kind) {
+  async omp(pane, running) {
     const route = await ompPaneRoute(pane, foreground(pane, running));
     if (route === "unproved") return null;
     if (!route) return;
-    const active = await ompHeldOpen(route, kind === "herdr-core");
+    const active = await ompHeldOpen(route, capabilities().spawner === "core");
     const file = ompRouteTranscript(active, running.folder);
     if (file) {
       const checked = authorizedTranscript(file, active.layout.sessions);
@@ -120,10 +121,10 @@ const readers: Readonly<Record<string, Reader>> = {
     if (found) return found.grokDatabase ? null : found.path;
     return;
   },
-  async opencode(pane, running, kind) {
+  async opencode(pane, running) {
     // The core exposes the TUI's plugin report through the host. Its
     // "last seen" session, or just a title shared by several tabs, is a hint.
-    const report = running.report ?? (kind === "herdr-core" ? (await agentGet(pane).catch(() => null))?.agent_session : null);
+    const report = running.report ?? (capabilities().spawner === "core" ? (await agentGet(pane).catch(() => null))?.agent_session : null);
     const id = opencodeSessionOnScreen({ agent_session: report ?? null });
     return id ? opencodeRecord(running, id) : undefined;
   },
