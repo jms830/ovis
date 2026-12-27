@@ -191,7 +191,7 @@ function tell(line: Json): Told[] {
         // they stand with the first of its words
         if (block["type"] !== "tool_result") return isText(block) ? said(block["text"], line["origin"], blocks.findIndex(isText) === i ? picturesOf(blocks) : {}) : [];
         const ok = block["is_error"] !== true, result = ok ? line["toolUseResult"] : undefined;
-        return [{ type: "answer", call: block["tool_use_id"], ok, text: textOf(block["content"]), ...picturesOf(block["content"]), background: startedBy(result), edits: editedBy(result) }, ...changedBy(result, at), ...ok ? scheduledBy(textOf(block["content"]), at) : []];
+        return [{ type: "answer", call: block["tool_use_id"], at, ok, text: textOf(block["content"]), ...picturesOf(block["content"]), background: startedBy(result), edits: editedBy(result) }, ...changedBy(result, at), ...ok ? scheduledBy(textOf(block["content"]), at) : []];
       });
     // a message that was sent while Claude worked
     case "attachment": {

@@ -22,6 +22,8 @@ export class Pcs {
   #reached: readonly Reached[] = [];
   /** In the order somebody gave them on this device. */
   #views: readonly PcView[] | null = null;
+  /** What came since the others were told last, while that is held from them. */
+  #latest: readonly PcView[] | null = null;
   #changed = new Set<() => void>();
   #each = new Set<() => void>();
   #keeping: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +48,8 @@ export class Pcs {
   };
   /** For who has to hear of each change, as of a turn that ended just before the next one began, and sees it as `changed` is called. */
   readonly each = (changed: () => void): void => { this.#each.add(changed); };
+  /** How it stands by now, for the same. */
+  readonly latest = (): readonly PcView[] => this.#latest ?? this.views();
   wake(anew = false): void { for (const connection of this.#connections.values()) connection.wake(anew); }
 
   /** Writes down what the PCs show, at once: a page put away may never come back. */
@@ -80,11 +84,11 @@ export class Pcs {
 
   #tell = (): void => {
     const before = this.#views;
-    this.#views = null;
+    this.#views = this.#latest = null;
     this.#keeping ??= setTimeout(this.keepNow, KEEP_EVERY_MS);
     for (const changed of this.#each) changed();
     // until the rest is told all go on with what they were told last: one that knew more would undo what the others do
-    if (!this.#mayTell()) { this.#views = before; return; }
+    if (!this.#mayTell()) { this.#latest = this.views(); this.#views = before; return; }
     for (const changed of this.#changed) changed();
   };
   #mayTell = inBreaths(3, this.#tell);

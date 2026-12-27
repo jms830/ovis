@@ -286,4 +286,8 @@ it("tells what Claude wrote for whoever comes back, without how that is turned o
   const other = join(folder, `${crypto.randomUUID()}.jsonl`), asked = line({ type: "assistant", timestamp: at(10), message: { content: [{ type: "tool_use", id: "q", name: "AskUserQuestion", input: {} }, { type: "tool_use", id: "r", name: "Read", input: {} }] } });
   writeFileSync(other, [asks(0), asked, answers(3_610), line({ type: "assistant", timestamp: at(3_620), message: { stop_reason: "end_turn", content: [{ type: "text", text: "All of it." }] } })].map((value) => `${JSON.stringify(value)}\n`).join(""));
   expect((await records.work!(other, true)).worked).toBeLessThan(21_000);
+  // and it goes on with their answer
+  const told = join(folder, `${crypto.randomUUID()}.jsonl`);
+  writeFileSync(told, [asks(0), asked, line({ type: "user", timestamp: at(20), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "q", content: "Red" }] } }), answers(80)].map((value) => `${JSON.stringify(value)}\n`).join(""));
+  expect((await records.work!(told, true)).worked).toBeWithin(69_000, 72_000);
 });

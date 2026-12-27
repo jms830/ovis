@@ -131,8 +131,11 @@ function conversation<Result>(record: string, read: (rows: Rows, undone: string 
 
 /** The answer being written, which is read again, as is a message of OpenCode 1 until an answer to it is there: its parts come one after the other. A summary has its text once it is done, and nothing is answered before that. */
 const isWritten = ({ value }: Line, behind: readonly Line[]): boolean => value["type"] === "assistant" ? !value["time"]?.completed && !behind.some(({ value }) => /^(?:assistant|user)$/.test(value["type"])) : (value["comes"] === true && behind.length === 0) || (value["type"] === "compaction" && value["status"] === "running" && !behind.some(({ value }) => value["type"] === "assistant"));
-/** The answer being written stands in one of the last rows, before what was sent meanwhile. */
-const markOf = (rows: Rows): string => Bun.hash(JSON.stringify(rows(0, Infinity, 3))).toString(36);
+/** The answer being written stands in one of the last rows, before what was sent meanwhile. Where none does a summary may be written further up. */
+const markOf = (rows: Rows): string => {
+  const last = rows(0, Infinity, 3);
+  return Bun.hash(JSON.stringify(last.some(({ value }) => value["type"] === "assistant") ? last : rows(0, Infinity, 20))).toString(36);
+};
 
 export const records: Records = {
   of,
@@ -145,7 +148,10 @@ export const records: Records = {
     if ("after" in from) {
       // where to go on, and the last row that was seen: one that is gone was taken back
       const [next, seen] = from.after.split(".").map(Number) as [number, number];
-      return seen >= 0 && rows(seen, seen + 1, 1).length === 0 ? null : page(rows(next, Infinity, -1), null, next, seen);
+      if (seen >= 0 && rows(seen, seen + 1, 1).length === 0) return null;
+      const lines = rows(next, Infinity, -1), [first] = lines;
+      // a summary that is there by now stands before what was told already: that is no news, but another page
+      return first && first.at < seen && first.value["type"] === "compaction" && first.value["status"] === "completed" ? null : page(lines, null, next, seen);
     }
     const lines: Line[] = [];
     for (let to = from.before === undefined ? Infinity : Number(from.before); ;) {

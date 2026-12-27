@@ -99,7 +99,7 @@ export function tell(line: Json): Told[] {
       ...ran(modelOf(message["provider"], message["model"]), message["thinkingLevel"]),
       ...message["stopReason"] === "toolUse" ? [] : [{ type: "over" as const }],
     ];
-    case "toolResult": return [{ type: "answer", call: message["toolCallId"], ok: message["isError"] !== true, text: textOf(message["content"]), ...picturesOf(message["content"]), ...message["details"]?.async?.state === "running" && !message["details"].progress && { background: String(message["details"].async.jobId) }, ...EDITS.test(message["toolName"]) && { edits: editedBy(message["details"] ?? {}) } }, ...behind(message["details"], at)];
+    case "toolResult": return [{ type: "answer", call: message["toolCallId"], at, ok: message["isError"] !== true, text: textOf(message["content"]), ...picturesOf(message["content"]), ...message["details"]?.async?.state === "running" && !message["details"].progress && { background: String(message["details"].async.jobId) }, ...EDITS.test(message["toolName"]) && { edits: editedBy(message["details"] ?? {}) } }, ...behind(message["details"], at)];
     // a command somebody ran with `!`
     case "bashExecution": return [
       ...user(line, `! ${message["command"]}`),

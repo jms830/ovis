@@ -127,9 +127,12 @@ export const records: Records = {
   first(record) {
     const cut = record.lastIndexOf("#");
     using store = new Database(record.slice(0, cut), { readonly: true });
-    const row = store.query<Json, [string]>(`SELECT * ${SAID} AND role = 'user' ORDER BY id LIMIT 1`).get(record.slice(cut + 1)), said = row && tell(row).find((item) => item.type === "user");
     // a command that somebody began with says nothing of what it is about
-    return Promise.resolve(said && "text" in said && /^\s*[^\s/!]/.test(said.text) ? titled(said.text) : null);
+    for (const row of store.query<Json, [string]>(`SELECT * ${SAID} AND role = 'user' ORDER BY id`).iterate(record.slice(cut + 1))) {
+      const said = tell(row).find((item) => item.type === "user");
+      if (said && "text" in said && /^\s*[^\s/!]/.test(said.text)) return Promise.resolve(titled(said.text));
+    }
+    return Promise.resolve(null);
   },
   about(record) {
     const cut = record.lastIndexOf("#"), resume = record.slice(cut + 1);

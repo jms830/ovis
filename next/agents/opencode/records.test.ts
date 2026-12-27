@@ -172,10 +172,15 @@ it("reads a conversation of OpenCode 1, whose messages have their words in rows 
   const shortens = (await records.read(record))!;
   // also where somebody has sent something meanwhile
   for (let n = 1; n < 8; n += 1) says(`msg_7${n}`, 2_002 + n, { role: "user" }, { type: "text", text: `and then ${n}` });
-  const meanwhile = (await records.read(record, { after: shortens.after }))!;
+  const meanwhile = (await records.read(record, { after: shortens.after }))!, mark = await records.mark(record);
   old.run("INSERT INTO part VALUES ('prt_992', 'msg_6', 2002, ?)", [JSON.stringify({ type: "text", text: "The gist" })]);
   old.run("UPDATE message SET data = ? WHERE id = 'msg_6'", [JSON.stringify({ role: "assistant", summary: true, time: { created: 2_002, completed: 2_003 } })]);
-  expect((await records.read(record, { after: meanwhile.after }))!.entries).toMatchObject([{ type: "note", of: "summary", text: "The gist" }, ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ text: `and then ${n}` }))]);
+  // it stands before what was told already, which a page of its own says
+  expect(await records.mark(record)).not.toBe(mark);
+  expect(await records.read(record, { after: meanwhile.after })).toBeNull();
+  const anew = (await records.read(record))!;
+  expect(anew.entries.slice(-8)).toMatchObject([{ type: "note", of: "summary", text: "The gist" }, ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ text: `and then ${n}` }))]);
+  expect(await records.read(record, { after: anew.after })).not.toBeNull();
   old.run("DELETE FROM message WHERE id = 'msg_6' OR id LIKE 'msg_7%'");
   old.run("UPDATE session SET revert = ?", [JSON.stringify({ messageID: "msg_3" })]);
   expect((await records.read(record))!.entries).toHaveLength(3);

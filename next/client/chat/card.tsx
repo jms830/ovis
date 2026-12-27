@@ -52,7 +52,7 @@ export const cardOf = (chat: string): string => `${chat}|card`;
  * The question of a pane and its answers. `sent` is the last answer given to it, which the outbox keeps, so the card
  * may close and open again and still says what was pressed. Give it the question's id as `key`: another question is another card.
  */
-export function Card({ address, question, behind, sent, drafts, answer, watch, terminal }: {
+export function Card({ address, question, behind, sent, drafts, answer: say, watch, terminal }: {
   address: string; question: Question; /** Something covers it: nobody has read it before that is gone. */ behind: boolean; sent: Sent | undefined; drafts: Drafts; answer: (options: string[], text: string | null) => void; /** Nobody can answer from here. */ watch: boolean; terminal: ReactNode;
 }) {
   const { text, about, command, plan, topic, place: nth, sends, options, many, write, prose, screen, ends, given: before } = question, keyed = useKeyed(screen !== undefined), place = cardOf(`${address}|${question.pane}`);
@@ -82,6 +82,7 @@ export function Card({ address, question, behind, sent, drafts, answer, watch, t
     if (drafts.of(place).text === own) drafts.write(place, { text: "", files: [] });
     answer(many ? chosen.filter((id) => options.some((option) => option.id === id)) : [], words);
   };
+  const answer = (ids: string[], words: string | null): void => { setTurned(null); say(ids, words); };
   const turn = async (way: "back" | "skip"): Promise<void> => {
     if (!isMeant() || still) return;
     setTurned("sending");
@@ -92,7 +93,7 @@ export function Card({ address, question, behind, sent, drafts, answer, watch, t
   };
   /** What stands over the question, while there is room for both. */
   const head = folded ? undefined : plan ? t.planReady : topic, dot = <i className="size-1.75 flex-none rounded-full bg-accent" />, count = nth && <small className="flex-none text-xs text-dim tabular-nums">{nth}</small>;
-  const said = sent && saidOf(sent) || turned && { sending: t.sending, lost: t.connection.lost, back: t.notBack, skip: t.notOn }[turned];
+  const said = turned ? { sending: t.sending, lost: t.connection.lost, back: t.notBack, skip: t.notOn }[turned] : sent && saidOf(sent);
 
   const ticked = out?.options ?? (many ? chosen : before?.options ?? []), kinds = grants(options.map(({ label }) => label));
   const [told, warned] = about && command ? besides(about, command) : [];
