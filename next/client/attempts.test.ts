@@ -108,3 +108,14 @@ it("gives back what somebody had written for another folder, once they have put 
   opens(FORM);
   expect(writtenIn(FORM)?.first).toBe("Mine\n\nThe link's");
 });
+
+it("has the words that somebody had written once, where Cancel puts them back and they come back by themselves too", async () => {
+  const { fillIn, opens, throwAway, write, writtenIn, ofForm } = await load();
+  const mine = { folder: "/a", first: "Mine" };
+  write(FORM, mine);
+  fillIn(FORM, { folder: "/b", first: "The link's" });
+  throwAway(FORM);
+  write(FORM, mine);
+  for (let times = 0; times < 2; times++) { opens(FORM); expect(writtenIn(FORM)).toEqual(mine); }
+  expect(ofForm(FORM)).toEqual([]);
+});
