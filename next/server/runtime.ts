@@ -48,7 +48,7 @@ export interface Running {
   /** The conversation its agent reported: an id, or a file. */
   session: string | null;
   /** As in `Running` of agents/agent.ts, from the host. */
-  held?(): string | { begun: string } | undefined;
+  held?(): string | { path: string; as: string } | { begun: string } | undefined;
   crowded?(): boolean;
 }
 

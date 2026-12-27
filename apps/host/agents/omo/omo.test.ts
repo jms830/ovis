@@ -649,25 +649,29 @@ it("proves the one record a pane's OmO holds, and nothing where anything about i
   writeFileSync(named, readFileSync(mine));
   rmSync(mine);
   holdSession(dir, "mine", omo.pid, cwd);
-  expect(held()).toBe(named);
+  expect(held()).toEqual({ path: named, as: join(dir, "0000-00-00T00-00-00-000Z_mine.jsonl") });
   // a file may be called by another session than its header names
   const misnamed = join(dir, "2026-10-02T16-47-10-905Z_01a2b859-656c-7267-8ec9-d6b36f1dca4a.jsonl");
   renameSync(named, misnamed);
-  expect(held()).toBe(misnamed);
+  expect(held()).toMatchObject({ path: misnamed });
   renameSync(misnamed, named);
-  // two that differ by the time in their names alone, each with a session of its own in its header
-  for (const [day, id] of [["02", "mine"], ["03", "other"]] as const) writeFileSync(join(dir, `2026-11-${day}T14-40-01-192Z_twin.jsonl`), JSON.stringify({ type: "session", id, cwd, timestamp: "2026-11-02T14:40:01.192Z" }) + "\n");
+  // two that differ by the time in their names alone, each with a session of its own in its header: these are two conversations
+  const twins = (["02", "03"] as const).map((day) => join(dir, `2026-11-${day}T14-40-01-192Z_twin.jsonl`)), as = (id: string): string => join(dir, `0000-00-00T00-00-00-000Z_${id}.jsonl`);
+  for (const [at, id] of ["mine", "elsewhere"].entries()) writeFileSync(twins[at]!, JSON.stringify({ type: "session", id, cwd, timestamp: "2026-11-02T14:40:01.192Z" }) + "\n");
   rmSync(named);
-  expect(held()).toBeUndefined();
-  rmSync(join(dir, "2026-11-03T14-40-01-192Z_twin.jsonl"));
-  expect(held()).toBe(join(dir, "2026-11-02T14-40-01-192Z_twin.jsonl"));
-  renameSync(join(dir, "2026-11-02T14-40-01-192Z_twin.jsonl"), named);
+  expect(held()).toEqual({ path: twins[0]!, as: as("mine") });
+  leave("mine");
+  holdSession(dir, "elsewhere", omo.pid, cwd);
+  expect(held()).toEqual({ path: twins[1]!, as: as("elsewhere") });
+  leave("elsewhere");
+  holdSession(dir, "mine", omo.pid, cwd);
+  renameSync(twins[0]!, named);
   // the same conversation in the store of another profile is another one
   await using moved = Bun.spawn([process.execPath, "-e", "console.log(1); setInterval(() => {}, 1000)"], { cwd, env: { ...process.env, OMO_CODING_AGENT_DIR: join(home, "profile") }, stdout: "pipe" });
   await moved.stdout.getReader().read();
   holdSession(dir, "other", moved.pid, cwd);
   if (process.platform === "linux") expect(omoHeldRecord(cwd, [{ pid: moved.pid, argv: ["omo"] }], home)).toBeUndefined();
-  expect(omoHeldRecord(cwd, [{ pid: omo.pid, argv: ["omo"] }, { pid: moved.pid, argv: ["omo"] }], home)).toBe(process.platform === "linux" ? named : undefined);
+  expect(omoHeldRecord(cwd, [{ pid: omo.pid, argv: ["omo"] }, { pid: moved.pid, argv: ["omo"] }], home)).toEqual(process.platform === "linux" ? { path: named, as: as("mine") } : undefined);
 }));
 
 it("knows that several conversations are open in a folder, but not of one that the pane's launcher started", () => withTempDir("omo-crowded-", (rawFolder) => {
