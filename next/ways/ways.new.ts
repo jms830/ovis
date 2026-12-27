@@ -1,5 +1,5 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
-import type { Locator, Page } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 import type { Pc, Workspace } from "../protocol/v1.ts";
 import { talk } from "./shop.ts";
 import { box, gone, leftBelow, picks, see, tap, until, type Ways } from "./ways.ts";
@@ -216,8 +216,16 @@ export const NEW_WAYS: Ways = {
     await open("/pc/removed/new?agent=codex");
     await see(popup.getByText("This link's PC is not set up here."));
     equal(await popup.getByRole("button", { name: "Start", exact: true }).count(), 0);
-    // a tab in the workspace it names, by its number and its name
+    // what somebody wrote for a tab in the earlier screens is there, and not behind the link's form
     const { id, name: called } = [...pc.entities.values()].find((one) => one.kind === "workspace") as Workspace;
+    const draft = `ovis:new-session-draft:\nlocal\ntab:${id}`, asked: string[] = [], hears = (request: Request): void => { if (request.isNavigationRequest()) asked.push(new URL(request.url()).search); };
+    await page.evaluate((draft) => sessionStorage.setItem(draft, "{}"), draft);
+    page.on("request", hears);
+    await open(`/?new=tab&ws=${encodeURIComponent(id)}-shop&name=Logs`);
+    await until(() => asked.some((search) => search.includes("today=1")));
+    page.off("request", hears);
+    await page.evaluate((draft) => sessionStorage.removeItem(draft), draft);
+    // a tab in the workspace it names, by its number and its name
     await open(`/new/${encodeURIComponent(id)}?name=Logs&agent=shell`);
     await see(page.getByRole("dialog", { name: `New tab \u00b7 ${called}` }));
     equal(await field(page, "Tab name (optional)").inputValue(), "Logs");

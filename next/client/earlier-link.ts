@@ -8,8 +8,8 @@ const OWN = "shell-pc-";
 export interface Known {
   /** Whether the list has this PC, which the browser reaches by itself. */
   listed: (server: string) => boolean;
-  /** Whether the earlier client keeps a form for new work on this PC, half filled in. */
-  drafted: (machine: string) => boolean;
+  /** Whether the earlier client keeps a form for new work on this PC, half filled in: that of a `tab` in this workspace, "" for one of any, or null for that of a new workspace. */
+  drafted: (machine: string, tab: string | null) => boolean;
   /** A phone app turns alerts on by its own means. */
   inApp: boolean;
 }
@@ -17,9 +17,11 @@ export interface Known {
 /** Whether `search` is that of a link of the earlier client. */
 export const isEarlier = (search: string): boolean => { const want = new URLSearchParams(search); return NAMES.some((name) => want.has(name)); };
 
+/** The workspace in which a link asks for a tab: the id of a pane of herdr begins with that of its own. */
+const homeOf = (want: URLSearchParams): string => want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] ?? "";
 /** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (new-link.ts). A tab of no workspace is one of its own. null for another kind of thing. */
 function newWork(want: URLSearchParams): string | null {
-  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
+  const kind = want.get("new"), ws = kind === "tab" ? homeOf(want) : "", said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
   return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
 }
 
@@ -31,7 +33,7 @@ export function arrival(search: string, { listed, drafted, inApp }: Known): stri
   if (machine !== named && !listed(machine)) return null;
   const pc = machine === "local" ? "" : `/pc/${encodeURIComponent(machine)}`, ws = want.get("ws"), settings = want.get("settings"), create = want.get("new");
   if (create) {
-    if (settings || file || drafted(named)) return null;
+    if (settings || file || drafted(named, create === "tab" ? homeOf(want) : null)) return null;
     const work = newWork(want);
     return work && pc + work;
   }
