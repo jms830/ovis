@@ -48,19 +48,19 @@ export async function enter(key: Key): Promise<void> {
     // where the PC does not say who this is, the code may be meant for another device
     if (now === null) before = { of: "code", why: t.connection.lost };
     if (now === null || now.via === "device") return;
+    // that it is not in is known from here on, also where the line breaks before the rest
+    if (!isIn(now)) remember(OUT, "1");
   }
   const why = await use(key), now = await access(), said = why ?? (now && !isIn(now) ? door.cookies : null);
   before = said !== null && !isIn(now) ? { of: "code" in key ? "code" : "token", why: said } : null;
-  if (now && !isIn(now)) remember(OUT, "1");
+  if (now) remember(OUT, isIn(now) ? null : "1");
 }
 
-/** In place of all else while the PC does not let this device in. `wake` asks the PC anew. Once it is `open` this goes by `enters`, which says whether somebody here asked for it. */
-export function Door({ open, wake, enters }: { open: boolean; wake: () => void; enters: (asked: boolean) => void }) {
+/** In place of all else while the PC does not let this device in. `wake` asks the PC anew. Once it is `open` this goes by `enters`. */
+export function Door({ open, wake, enters }: { open: boolean; wake: () => void; enters: () => void }) {
   const [now, setNow] = useState<Access | null>(null), [busy, setBusy] = useState<"code" | "token" | null>(null), [failed, setFailed] = useState(before);
   const [code, setCode] = useState(""), codeField = useRef<HTMLInputElement>(null), tokenField = useRef<HTMLInputElement>(null), sent = useRef(false);
-  // another window may have let this device in while somebody types a token here: the rest of it is not to go into what comes then
-  const [typing, setTyping] = useState(false);
-  useEffect(() => { if (!open) return; if (sent.current || !(codeField.current?.value || tokenField.current?.value)) enters(sent.current); else setTyping(true); }, [open]);
+  useEffect(() => { if (open && sent.current) enters(); }, [open]);
   useEffect(() => { before = null; void access().then(setNow); }, []);
 
   const send = async (kind: "code" | "token", key: Key, field: HTMLInputElement | null): Promise<void> => {
@@ -94,12 +94,14 @@ export function Door({ open, wake, enters }: { open: boolean; wake: () => void; 
     {inside}
     {/* the app that shows this page leads back to its own list of PCs */ "Capacitor" in window && <button type="button" className={BTN} onClick={changePc}>{door.changePc}</button>}
   </div></main>;
-  if (open && typing) return frame(<button type="button" className={BTN_PRIMARY} onClick={() => enters(true)}>{t.openOvis}</button>);
+  // let in by another window: who types here is not to go on in a chat that comes by itself
+  if (open) return frame(<button type="button" className={BTN_PRIMARY} onClick={enters}>{t.openOvis}</button>);
   if (now?.reason === "locked") return frame(<p role="status">{door.locked}</p>);
-  // the PC would let it in, and something before it does not
-  if (isIn(now) && failed === null) return frame(<><p role="status">{door.locked}</p><button type="button" className={BTN} onClick={wake}>{t.tryAgain}</button></>);
+  // something before the PC may not let it in, or lets this question through alone
+  const barred = isIn(now) && failed === null;
   return frame(<>
     <h1 id="door" className="text-lg font-semibold text-strong">{asksToken ? door.unlock : door.pair}</h1>
+    {barred && <><p role="status">{door.locked}</p><button type="button" className={BTN} onClick={() => { sent.current = true; wake(); }}>{t.tryAgain}</button></>}
     {now?.reason === "tailnet_blocked" && <p role="status" className="text-notice">{door.removed}</p>}
     {now?.reason === "other_user" && <p role="status" className="text-notice">{door.someone}</p>}
     <p className="text-dim">{asksToken ? door.either : door.how}</p>

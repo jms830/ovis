@@ -141,8 +141,6 @@ export function exit(href: string, replace = overlays() > 0): void {
 
 /** Whether the screen shown came by itself, to somebody who may type elsewhere: it takes no keyboard. */
 export const cameAlone = (): boolean => alone;
-/** What is drawn next came by itself. */
-export const comesAlone = (): void => { alone = true; };
 let alone = false;
 /** When somebody was led on together with their keyboard, whose next keys may be meant for where they were. */
 export const led = { at: -Infinity };

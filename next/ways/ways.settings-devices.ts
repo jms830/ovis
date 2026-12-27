@@ -118,6 +118,8 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     shows(pc, "123456");
     await type(other, "123456");
     await gone(door(other));
+    equal(await page.locator(".pane").count(), 0);
+    await page.getByRole("button", { name: "Open Ovis" }).click();
     await see(page.locator(".pane"));
     await other.close();
   } },
@@ -161,6 +163,19 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     await page.getByRole("textbox", { name: "Pairing code" }).pressSequentially("123456");
     await page.keyboard.press("Enter");
     await until(() => page.url().endsWith("/next/pane/refund"));
+  } },
+
+  "a refusal that was heard once holds though the line breaks right after it": { ...PHONE, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    await open("/next/pane/count");
+    await see(page.locator(".pane"));
+    await until(() => page.evaluate<boolean>(`new Promise((done) => { indexedDB.open("ovis-next").onsuccess = ({ target }) => { const got = target.result.transaction("kept").objectStore("kept").get("pc:"); got.onsuccess = () => { target.result.close(); done(got.result !== undefined); }; }; })`));
+    pc.dev.signedOut = true;
+    let asked = 0;
+    await page.route(/\/(?:v1|api)\//, (route) => new URL(route.request().url()).pathname === "/api/health" && ++asked === 1 ? route.continue() : route.abort());
+    await open("/next/pane/count?pair=123456");
+    await see(door(page));
+    equal(await page.locator(".pane, .list").count(), 0);
   } },
 
   "a code that a browser cannot keep is said to have been in vain": { ...PHONE, async walk({ page, pc, open }) {
