@@ -8,7 +8,6 @@
  * to have it, or that does not let this device in, comes back here.
  */
 import { SERVER_ID_PATTERN } from "../../../packages/protocol/relay-id.ts";
-import { newWork } from "../../protocol/old-link.ts";
 import { serverIdOfPath } from "./shellMode.ts";
 import { firstTabVisit, markTabVisited } from "./relay/shellRoute.ts";
 import type { Transport } from "./transport.ts";
@@ -106,6 +105,12 @@ const asked = ({ search, hash }: Pick<URL, "search" | "hash">): URLSearchParams 
 
 /** Whether today's page, which loads this before it shows anything, was opened for a pane; null once it has reached its PC, from when on the pane it shows is the one somebody looks at. */
 let forPane: boolean | null = "location" in globalThis && asked(location).has("pane");
+
+/** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (next/client/new-link.ts). As in next/client/earlier-link.ts, which may take nothing from here. A tab of no workspace is one of its own. null for another kind of thing. */
+function newWork(want: URLSearchParams): string | null {
+  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
+  return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
+}
 
 /** Where the new screens show what today's address `url` does; null where today's page is the one to open. */
 export function nextAddress(url: string, isReady: (serverId: string) => boolean): string | null {

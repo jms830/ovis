@@ -16,9 +16,3 @@ export function meant(workspaces: readonly Workspace[], pane: string, ws: string
   const home = numbered && (name === "" || numbered.id.includes("-") || slug(numbered.name) === name || named.length !== 1) ? numbered : named.length === 1 ? named[0] : numbered;
   return !home || home.panes.includes(pane) ? pane : home.front ?? home.panes[0] ?? pane;
 }
-
-/** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (next/client/new-link.ts). A tab of no workspace is one of its own. null for another kind of thing. */
-export function newWork(want: URLSearchParams): string | null {
-  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
-  return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
-}

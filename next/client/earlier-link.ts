@@ -1,5 +1,3 @@
-import { newWork } from "../protocol/old-link.ts";
-
 /** What a link of the earlier client asks for by name. */
 const NAMES = ["machine", "ws", "pane", "view", "file", "sidebar", "settings", "section", "new", "read"];
 /** Whole pages of the earlier settings that have a counterpart in the new ones. A link to a particular row still needs its exact target. */
@@ -18,6 +16,12 @@ export interface Known {
 
 /** Whether `search` is that of a link of the earlier client. */
 export const isEarlier = (search: string): boolean => { const want = new URLSearchParams(search); return NAMES.some((name) => want.has(name)); };
+
+/** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (new-link.ts). A tab of no workspace is one of its own. null for another kind of thing. */
+function newWork(want: URLSearchParams): string | null {
+  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
+  return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
+}
 
 /** The screen that shows what a link of the earlier client does; null where only that can. With the workspace that it names beside the pane, by which the screens see whether it is still the same one (next/client/linked.ts). */
 export function arrival(search: string, { listed, drafted, inApp }: Known): string | null {
