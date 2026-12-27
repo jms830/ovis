@@ -553,11 +553,11 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
       if (queued) return queued;
       const next = new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
         pending.delete(record);
-        const info = await revisionOf(record), cached = wholeReads.get(record);
-        if (cached?.revision === info.revision && (!cached.settled || (Date.now() - info.changedAt >= 2_000))) return cached.promise;
+        const lookedAt = Date.now(), info = await revisionOf(record), cached = wholeReads.get(record);
+        if (cached?.revision === info.revision && (!cached.settled || (cached.lookedAt - info.changedAt >= 2_000))) return cached.promise;
         if (cached) { wholeReads.delete(record); wholeReadBytes -= cached.size; }
         if (info.size > KEPT) return read(record);
-        const entry: { revision: string; size: number; changedAt: number; settled: boolean; promise: Promise<Stretch | null> } = { ...info, settled: false, promise: Promise.resolve(null) };
+        const entry: { revision: string; size: number; changedAt: number; lookedAt: number; settled: boolean; promise: Promise<Stretch | null> } = { ...info, lookedAt, settled: false, promise: Promise.resolve(null) };
         entry.promise = read(record).catch((error: unknown) => {
           if (wholeReads.get(record) === entry) { wholeReads.delete(record); wholeReadBytes -= entry.size; }
           throw error;
