@@ -838,7 +838,7 @@ const SURFACE_SPECS = [
     name: "browser.close",
     category: "browser",
     access: "write",
-    description: "Let go of a browser panel for one tab, or close it for every tab. Refused while the person holds its page (browser_control_paused).",
+    description: "Close a browser panel and its page (or let go of it for one tab). Refused while the person holds its page (browser_control_paused).",
     schema: z.strictObject({
       panelId: PANEL_ID,
       tabId: NON_EMPTY.optional(),
@@ -971,7 +971,7 @@ const SURFACE_SPECS = [
     name: "browser.end",
     category: "browser",
     access: "write",
-    description: "End the control of the page. The panel stays open.",
+    description: "Give up control of the page. The page and panel stay open for the person, and the next browser.control goes on in it as it was left; use browser.close to close the page.",
     schema: BROWSER_DRIVER_SCHEMA,
   },
 ] as const satisfies readonly SurfaceEntrySpec[];

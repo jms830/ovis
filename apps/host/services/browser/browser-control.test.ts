@@ -390,6 +390,10 @@ describe("the person takes over", () => {
     expect(fake.opened.map((page) => page.closed)).toEqual([false]);
     controls.handBack(panelId);
     controls.endByAgent(panelId, key);
+    expect(fake.opened.map((page) => page.closed)).toEqual([false]);
+    expect(controls.drivenBy("w1:p1")).toBeUndefined();
+    await refused(controls.act(panelId, key, { kind: "read" }), "browser_control_ended");
+    controls.close(panelId);
     expect(fake.opened.map((page) => page.closed)).toEqual([true]);
   }));
 
@@ -701,14 +705,47 @@ describe("the control ends", () => {
     await refused(controls.act(panelId, key, { kind: "read" }), "browser_control_ended");
   }));
 
-  it("by the agent, with its key alone", () => withTempDir("ovis-control-", async (dir) => {
+  it("by the agent, with its key alone: gives up control while keeping the page open for the person and the next control", () => withTempDir("ovis-control-", async (dir) => {
     const fake = pages();
     const { controls, panelId } = await setup(dir, fake.open);
     const { key } = await controls.start(panelId, "w1:p1");
+    fake.opened[0]!.leads("http://localhost:5173/results?q=allma");
     await refused(() => controls.endByAgent(panelId, "not the key"), "browser_control_not_yours");
     controls.endByAgent(panelId, key);
-    expect(fake.opened[0]!.closed).toBe(true);
+    expect(fake.opened[0]!.closed).toBe(false);
+    expect(controls.drivenBy("w1:p1")).toBeUndefined();
+    expect(controls.beside("w1:p1")).toMatchObject({ id: panelId, taken: false, held: false, driven: false });
     await refused(() => controls.endByAgent(panelId, key), "browser_control_ended");
+    await refused(controls.act(panelId, key, { kind: "read" }), "browser_control_ended");
+
+    // the person can take it over and hand it back
+    expect(controls.take(panelId)).toMatchObject({ holder: "person", url: "http://localhost:5173/results?q=allma" });
+    controls.handBack(panelId);
+    expect(controls.beside("w1:p1")).toMatchObject({ id: panelId, taken: false, held: false, driven: false });
+
+    // a subsequent control without fresh reuses the live page as it was left
+    const next = await controls.start(panelId, "w1:p1");
+    expect(fake.opened).toHaveLength(1);
+    expect(next.control.url).toBe("http://localhost:5173/results?q=allma");
+    expect(controls.beside("w1:p1")).toMatchObject({ id: panelId, driven: true });
+
+    // requesting fresh (or continuing after a fresh control) opens a clean page instead of reusing
+    controls.endByAgent(panelId, next.key);
+    const fresh = await controls.start(panelId, "w1:p1", true);
+    expect(fake.opened).toHaveLength(2);
+    expect(fake.opened[0]!.closed).toBe(true);
+    expect(fresh.control.profile).toBe("fresh");
+    controls.endByAgent(panelId, fresh.key);
+    expect(fake.opened[1]!.closed).toBe(false);
+    const again = await controls.start(panelId, "w1:p1");
+    expect(fake.opened).toHaveLength(3);
+    expect(fake.opened[1]!.closed).toBe(true);
+    expect(again.control.profile).toBe("agent");
+
+    // closing the panel ends the page
+    controls.close(panelId);
+    expect(fake.opened[2]!.closed).toBe(true);
+    expect(controls.beside("w1:p1")).toBeUndefined();
   }));
 });
 
@@ -780,6 +817,15 @@ describe("a page that nobody uses", () => {
     const waits = controls.state(panelId, seq, undefined, true);
     jest.advanceTimersByTime(25_000);
     expect([closed(), (await waits).control?.holder]).toEqual([false, "agent"]);
+  }));
+
+  it("closes three hours after browser.end when nobody shows or holds it, even while its pane's agent works on something else", () => driven(async ({ controls, panelId, key, roster, closed }) => {
+    controls.endByAgent(panelId, key);
+    roster(ofIts({ agent_status: "working" }));
+    jest.advanceTimersByTime(3 * HOUR - 1);
+    expect(closed()).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(closed()).toBe(true);
   }));
 });
 
@@ -1148,9 +1194,10 @@ describe("watching a control", () => {
   }));
 
   it("a window that last read an ended control hears of the next one at once, though none was waiting when it started", () => withTempDir("ovis-control-", async (dir) => {
-    const { controls, panelId } = await setup(dir, pages().open);
-    const { key } = await controls.start(panelId, "w1:p1");
-    controls.endByAgent(panelId, key);
+    const fake = pages();
+    const { controls, panelId } = await setup(dir, fake.open);
+    await controls.start(panelId, "w1:p1");
+    fake.opened[0]!.crash();
     const ended = await controls.state(panelId);
     expect(ended.control).toBeNull();
     await controls.start(panelId, "w1:p1");
@@ -1592,11 +1639,14 @@ describe("a dialog that the page opens", () => {
     page.asks({ ...confirm, id: "9" });
     expect(await controls.input(panelId, { kind: "answer-dialog", dialog: "9", accept: false })).toMatchObject({ holder: "person", last_action: { by: "person", kind: "take-over" } });
     expect(fake.sent.at(-1)).toBe("1 answers 9 false");
-    // one that is left open keeps nobody from ending it
+    // one that is left open keeps nobody from ending it, and stays for the person to answer
     controls.handBack(panelId);
     page.asks({ ...confirm, id: "10" });
     controls.endByAgent(panelId, key);
-    expect([(await controls.state(panelId)).control, page.closed]).toEqual([null, true]);
+    expect([controls.beside("w1:p1")?.driven, page.closed]).toEqual([false, false]);
+    await refused(controls.act(panelId, key, { kind: "read" }), "browser_control_ended");
+    controls.close(panelId);
+    expect([(await controls.state(panelId).catch(() => null)), page.closed]).toEqual([null, true]);
   }));
 
   it("lets no tool connect that would have no answer to its first question", () => withTempDir("ovis-control-", async (dir) => {
@@ -1705,7 +1755,8 @@ describe("an agent's own DevTools Protocol connection", () => {
       controls.stop();
       expect(await fifth.agent.closed).toEqual(ended);
       for (const each of [second, third, fourth, fifth]) await soon(() => each.wire.listening() === 0);
-      expect(fake.wires.map((wire) => wire.listening())).toEqual([0, 0, 0, 0, 0]);
+      // second reused first's open page after endByAgent, so four pages were opened across the five starts
+      expect(fake.wires.map((wire) => wire.listening())).toEqual([0, 0, 0, 0]);
     } finally {
       controls.stop();
     }

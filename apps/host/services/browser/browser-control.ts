@@ -88,9 +88,9 @@ interface Control {
   kind: string | undefined;
   /** an empty profile of its own instead of the agent profile */
   readonly fresh: boolean;
-  /** another one at each start of an agent; null while none drives it, which is so of a page that a person opened alone */
+  /** another one at each start of an agent; null while none drives it (opened by a person, or after browser.end) */
   keyHash: Buffer | null;
-  /** the address a person opened the page at: it stays when an agent is done with it. null for a page of an agent's */
+  /** the address a person opened the page at, before it is listed as a panel; null for a page an agent opened */
   opened: string | null;
   /** whether the panels name it: not a page that a person opened, before they gave it back */
   listed: boolean;
@@ -278,9 +278,9 @@ export class BrowserControls {
       const left = this.agentLeft(held);
       if (!left && held.keyHash !== null && !sameAgent(held.agent, agent)) throw new BrowserPanelRefused("browser_control_held");
       if (this.heldByPerson(panelId)) throw new BrowserPanelRefused("browser_control_paused");
-      if (held.opened !== null && !left && !fresh && held.page !== null) {
-        // the page a person opened and gave back: the agent goes on in it as they left it
-        this.unkey(held);
+      if ((held.opened !== null || held.keyHash === null) && !left && !fresh && !held.fresh && held.page !== null) {
+        // a page left open for the person (by them, or after browser.end): the agent goes on in it as it was left
+        this.unkey(held, false);
         Object.assign(held, { agent, kind, keyHash: hash(key), startedAt: this.now(), seen: CONTROL_VIEWPORT, unused: 0 } satisfies Partial<Control>);
         this.controls.delete(panelId);
         this.controls.set(panelId, held);
@@ -319,7 +319,7 @@ export class BrowserControls {
   /** Whether the page is in use by now: a person has it, a window shows it, its agent's turn goes on, or a file is on its way. A roster that is not read says nothing of the agent. */
   private used(control: Control): boolean {
     const pane = this.local()?.state === "connected" ? this.paneOf(control) : undefined;
-    return !pane || hasOngoingWork(paneStatus(pane)) || control.window !== null || this.heldByPerson(control.panelId) || control.page?.isSaving() === true;
+    return !pane || (control.keyHash !== null && hasOngoingWork(paneStatus(pane))) || control.window !== null || this.heldByPerson(control.panelId) || control.page?.isSaving() === true;
   }
 
   private look(): void {
@@ -770,17 +770,18 @@ export class BrowserControls {
   endByAgent(panelId: string, key: string): void {
     const control = this.keyed(panelId, key);
     this.agentTurn(control);
-    if (control.opened === null) return this.end(control);
-    // a page of the person's stays for them: the agent alone is done with it
+    // the page stays open for the person (and for the next control of this panel): the agent alone is done with it
     this.unkey(control);
     this.changed(panelId);
   }
 
   /** The control's key drives nothing any more: neither what it has under way there nor its tools. */
-  private unkey(control: Control): void {
+  private unkey(control: Control, idle = true): void {
     control.keyHash = null;
     control.inflight?.abort();
     for (const socket of [...control.cdp.keys()]) socket.close("browser_control_ended");
+    // no control has a key left to open a CDP connection: stop listening until the next start
+    if (idle && ![...this.controls.values()].some((one) => one.keyHash !== null)) this.cdp?.idle();
   }
 
   /**

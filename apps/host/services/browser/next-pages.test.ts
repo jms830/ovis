@@ -123,7 +123,7 @@ it("shows the page beside a pane as it is, its picture once for all, and one tha
 it("does in a page a person took what they do there, and in one its agent has nothing but take or close it", () => withTempDir("ovis-pages-", async (dir) => {
   const { panels, controls, sent, calls, pages } = await pcOf(dir);
   const { id } = await panels.open({ machineId: "local", paneId: "w1:p1", url: SITE });
-  await controls.start(id, "w1:p1");
+  const { key } = await controls.start(id, "w1:p1");
   await pages.size(id, { width: 700, height: 500, sharpness: 2 });
   const click = { ...pointer, do: "down", buttons: 1, clicks: 1 } as const;
   sent.length = 0;
@@ -138,6 +138,9 @@ it("does in a page a person took what they do there, and in one its agent has no
   await why(pages, click);
   expect(calls).toHaveLength(1);
   expect(pages.of("w1:p1")).toMatchObject({ id, held: false, page: { taken: false, driven: true } });
+  // ending agent control keeps the page open beside the pane until the person (or browser.close) closes it
+  controls.endByAgent(id, key);
+  expect(pages.of("w1:p1")).toMatchObject({ id, held: false, page: { taken: false, driven: false } });
   await why(pages, { type: "close" });
   expect([pages.of("w1:p1"), panels.list()]).toEqual([null, []]);
 }));
