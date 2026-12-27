@@ -276,3 +276,28 @@ it("holds to the sign-in that came last, whichever is read or answered last, and
   expect((await pcs.find(OTHER))?.candidate.browser?.signInId).toBe("i2");
   expect(shown.list().map(({ name }) => name)).toEqual(["", "Attic"]);
 });
+
+it("keeps nothing of a sign-in beside the list of the account's PCs, nor what an earlier page kept", async () => {
+  jest.useFakeTimers();
+  const session = { account: "me", sign_in_id: "i1", access_token: "secret-a", refresh_token: "secret-r" }, listing = { account: "me", browserSignInId: null, signInAgain: session, pcs: [] }, answer = Promise.withResolvers<typeof listing>();
+  localStorage.setItem("ovis:next-account-pcs", JSON.stringify(listing));
+  const pcs = new PhonePcs(new Shown(ME), () => {}, { devices: { list: async () => [] }, accounts: { get: (async () => session) as never }, account: () => ({ list: () => answer.promise as never }) });
+  expect(localStorage.getItem("ovis:next-account-pcs")).toBe(JSON.stringify({ account: "me", pcs: [], browserSignInId: null }));
+  localStorage.removeItem("ovis:next-account-pcs");
+  answer.resolve(listing);
+  await pcs.find(OTHER);
+  expect(localStorage.getItem("ovis:next-account-pcs")).toBe(JSON.stringify({ account: "me", pcs: [], browserSignInId: null }));
+});
+
+it("asks the account anew once a PC came to it or left it on this page", async () => {
+  jest.useFakeTimers();
+  const session = { account: "me", sign_in_id: "i1" }, join = { relay: "wss://relay.test", server_public_key: "k" };
+  let listed = [{ server_id: OTHER, name: "Studio", joined: true, accountOpen: true, join }];
+  const shown = new Shown(ME), pcs = new PhonePcs(shown, () => {}, { devices: { list: async () => [] }, accounts: { get: (async () => session) as never }, account: () => ({ list: async () => ({ account: "me", browserSignInId: "i1", pcs: listed }) as never }) });
+  await pcs.find(OTHER);
+  expect(shown.list().length).toBe(2);
+  listed = [];
+  window.dispatchEvent(new Event("ovis:account-pcs-changed"));
+  for (let i = 0; i < 200 && shown.list().length > 1; i += 1) await Promise.resolve();
+  expect(shown.list().length).toBe(1);
+});

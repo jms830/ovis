@@ -5,7 +5,7 @@ import { ended, fetch, joins, type Joining, SERVED, signedInAs } from "./way.ts"
 
 /** A device that was removed on this PC and asks to come back over Tailscale, which has proven what it is and whose. */
 export interface Returning { readonly id: string; readonly hostname: string; readonly login: string | null; readonly asked_at: string }
-export interface Asks { readonly joining: readonly Joining[]; /** Who is signed in, once that was read. */ readonly as?: string | null; readonly returning: Returning | null; readonly over: Awaited<ReturnType<NonNullable<typeof ended>>> }
+export interface Asks { /** Somebody goes to sign in anew, as an answer wants that. */ readonly again: boolean; readonly joining: readonly Joining[]; /** Who is signed in, once that was read. */ readonly as?: string | null; readonly returning: Returning | null; readonly over: Awaited<ReturnType<NonNullable<typeof ended>>> }
 
 /** This PC's own window, which alone may let such a device in (apps/host/services/access/tailnet-nodes.ts). */
 const HERE = SERVED && /^(?:(?:.+\.)?localhost\.?|127\..+|\[::1\])$/.test(location.hostname), NODES = "/api/devices/tailnet-nodes";
@@ -22,7 +22,7 @@ const FIRST_MS = 2_000, ACCOUNT_MS = 120_000, AGAIN_MS = 5_000;
 /** A device gives up after two minutes. */
 const DEVICE_MS = 15_000;
 
-const NOTHING: Asks = { joining: [], returning: null, over: null };
+const NOTHING: Asks = { again: false, joining: [], returning: null, over: null };
 /** Nothing of it is kept while nobody hears who signs in. */
 let now = NOTHING;
 const readers = new Set<() => void>();
@@ -84,6 +84,7 @@ function subscribe(reader: () => void): () => void {
   return () => { readers.delete(reader); if (readers.size === 0) { removeEventListener(SIGN_IN, changes); for (const each of running) each.end(); running = []; now = NOTHING; } };
 }
 export const useAsks = (): Asks => useSyncExternalStore(subscribe, () => now);
+export const wantSignIn = (again: boolean): void => tell({ again });
 /** As after an answer: what waits now, and not only when its time has come. */
 export const lookAgain = (): void => { for (const each of running) each.again(); };
 

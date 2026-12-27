@@ -233,6 +233,9 @@ export class PhonePc {
   }
 }
 
+/** Of what the account says only what the next start opens its PCs with: whom to sign in again comes with that sign-in's tokens, which have no place beside the page's settings. */
+const toKeep = ({ account, pcs, browserSignInId = null }: AccountListing): AccountListing => ({ account, pcs, browserSignInId });
+
 /** Where this device keeps its pairings and its sign-in, and whom it asks for the account's PCs. */
 const RECORDS = { devices: indexedDeviceStore, accounts: indexedAccountStore, account: signedInAccount };
 
@@ -253,6 +256,9 @@ export class PhonePcs {
 
   constructor(private readonly shown: Shown<string | null>, private readonly told: (serverId: string) => void, private readonly from: { devices: Pick<typeof indexedDeviceStore, "list">; accounts: Pick<typeof indexedAccountStore, "get">; account: () => Pick<ReturnType<typeof signedInAccount>, "list"> } = RECORDS, private readonly otherwise: () => ReadonlySet<string> = () => new Set()) {
     this.#account = from.account();
+    // what was kept before had the sign-in itself in it
+    const listed = kept<AccountListing>(LISTED);
+    if (listed?.signInAgain) remember(LISTED, toKeep(listed));
     shown.again = (serverId) => { this.#pcs.get(serverId)?.again(); };
     this.#known = this.look();
     watchSavedDeviceWrites();
@@ -260,7 +266,9 @@ export class PhonePcs {
     subscribeRemovals(() => void this.look());
     // somebody signed in or out, in this window or another: the PCs of the account come or go at once
     watchAccountWrites();
-    for (const event of [ACCOUNT_SESSION_EVENT, ACCOUNT_PCS_CHANGED_EVENT]) window.addEventListener(event, () => void this.look());
+    window.addEventListener(ACCOUNT_SESSION_EVENT, () => void this.look());
+    // one came to the account or left it here: what it said last is over
+    window.addEventListener(ACCOUNT_PCS_CHANGED_EVENT, () => void this.#ask());
     const wake = (): void => {
       if (document.hidden) return;
       for (const pc of this.#pcs.values()) pc.wake();
@@ -281,6 +289,8 @@ export class PhonePcs {
     if (!this.#pcs.has(serverId)) await (this.#sought ?? this.#seek());
     return this.#pcs.get(serverId);
   };
+  /** Has each of them do as it is asked at `target`, as far as it is reached within `ms`: nobody waits for one that is off. */
+  async tellAll(target: string, ms: number): Promise<void> { await this.#known; await Promise.allSettled([...this.#pcs.values()].map((pc) => pc.fetch(target, { signal: AbortSignal.timeout(ms) }))); }
   #seek(): Promise<void> { return this.#sought = Promise.race([this.#ask(), sleep(ACCOUNT_MS)]); }
 
   async #ask(): Promise<void> {
@@ -288,7 +298,7 @@ export class PhonePcs {
     try {
       const listing = await this.#account.list("directory", "remote");
       // there is none for a sign-in that is over: another one may have its own by now
-      if (listing || this.#signIn === null) remember(LISTED, listing);
+      if (listing || this.#signIn === null) remember(LISTED, listing && toKeep(listing));
       // just after a sign-in the account does not know this device yet: it is asked again as soon as somebody looks
       if (listing && !listing.browserSignInId) this.#read = -Infinity;
     } catch (error) {
