@@ -229,6 +229,7 @@ export class Chats {
     const current = this.#known.get(pane);
     for (const at of [before, current]) if (at && (agent.id !== at.agent || processes[0]?.pid !== at.pid)) return true;
     const selected = chat?.sure ? chat.conversation : begun;
+    const shown = chat?.conversation ?? begun;
     if (!conversation) {
       if (held && !check.stopping) return true;
       // A screen without a record is still its own terminal. Do not adopt a
@@ -244,7 +245,7 @@ export class Chats {
     // A disputed text match is missing proof, not proof of another record.
     // Only a positive selection or a still-sure cached selection blocks an
     // explicitly named action.
-    return (selected !== undefined && selected !== conversation)
+    return (shown !== undefined && shown !== conversation)
       || (current?.sure === true && this.selection(pane) !== conversation);
   }
 
