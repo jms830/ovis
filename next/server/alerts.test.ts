@@ -462,3 +462,30 @@ it("calls once when a turn leaves a watch, and still calls for a failure on a wa
   await pass(12);
   expect(phone).toHaveLength(2);
 });
+
+it("tells each device the first finish it wants, including a long wake after a short turn", async () => {
+  const ovis = await start(pane("working")), long = await subscribe(ovis, "long"), always = await subscribe(ovis, "always", { wishes: { questions: true, finished: "always", failed: true } });
+  await pass(20);
+  put(pane("done", { backgroundCount: 1 }));
+  await pass(2);
+  expect([always.length, long.length]).toEqual([1, 0]);
+  for (let i = 0; i < 2; i++) {
+    put(pane("working"));
+    await pass(70);
+    put(pane("done", { continued: true, backgroundCount: 1 }));
+    await pass(2);
+    expect([always.length, long.length]).toEqual([1, 1]);
+  }
+  put(pane("working"));
+  await pass(70);
+  put(pane("done", { backgroundCount: 1 }));
+  await pass(2);
+  expect([always.length, long.length]).toEqual([2, 2]);
+});
+
+it("does not push a pre-existing finish found after a slow first list", async () => {
+  const ovis = await start(pane("working")), phone = await subscribe(ovis, "phone", { wishes: { questions: true, finished: "always", failed: true } });
+  put(pane("done", { previous: true, backgroundCount: 1 }));
+  await pass(70);
+  expect(phone).toEqual([]);
+});

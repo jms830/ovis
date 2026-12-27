@@ -36,6 +36,8 @@ class Caller {
   readonly calls = new Map<string, Call>();
   /** By pane, since when it works, and which end of work nobody needs to hear of: it was there before. */
   readonly #working = new Map<string, number>();
+  /** Endpoints that actually received a finish for this request. A short turn may reach only some. */
+  readonly #delivered = new Map<string, string[]>();
   /** When its first list was here. Until then nothing is new. */
   begun = Infinity;
   /** It says nothing now: what it called for last can neither be looked at nor answered. */
@@ -69,6 +71,7 @@ class Caller {
     for (const [id, pane] of this.#panes) this.#look(pane, asking.get(id), now);
     for (const [id, call] of this.calls) if (!this.#panes.has(id)) this.#end(call);
     for (const id of this.#working.keys()) if (!this.#panes.has(id)) this.#working.delete(id);
+    for (const id of this.#delivered.keys()) if (!this.#panes.has(id)) this.#delivered.delete(id);
     this.begun = Math.min(this.begun, now);
   };
 
@@ -92,7 +95,7 @@ class Caller {
     else this.#working.delete(id);
     // while the screen is read the question may be missing for a moment: the pane says that it still waits, and not for a page alone
     if (status === "blocked" && !question && before?.question && !onlyForPage(pane)) return;
-    const ended = status === "done" ? pane.failed ? "failed" : pane.continued ? null : "finished" : null;
+    const ended = status === "done" && !pane.previous ? pane.failed ? "failed" : "finished" : null;
     const kind = question || handed ? "question" : ended, mark = question ? markOf(question) : handed ? `page ${handed.at}` : ended;
     if (before && before.mark === mark && (kind === "question" || (pane.since ?? 0) - (before.pane.since ?? 0) < MENDED_MS)) {
       // who wants to hear of it again hears of what comes from now on
@@ -104,7 +107,9 @@ class Caller {
     if (!kind || !mark) return;
     // a finish that stood there already when Ovis was started is old news; a question is not
     const worked = kind === "finished" && began !== undefined ? now - began : 0, old = kind !== "question" && now < this.begun;
-    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has: [], long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
+    const has = kind === "finished" && pane.continued ? this.#delivered.get(id) ?? [] : [];
+    if (kind === "finished") this.#delivered.set(id, has);
+    this.calls.set(id, { mark, kind, pane, ...question ? { question } : {}, due: old ? Infinity : now + (kind === "finished" ? LONG_MS : SHORT_MS), to: [], has, long: worked >= LONG_MS, told: pane.finish === "told", first: now < this.begun, passed: [] });
   }
 }
 
@@ -210,7 +215,7 @@ export class Alerts {
         const due = call.kind !== "finished" ? call.due : call.due - (call.pane.backgroundCount ? LONG_MS : device.wishes.finished === "always" ? LONG_MS - SHORT_MS : 0);
         // what was over before it subscribed is no news to it
         const { endpoint, since: joined } = device, asks = call.kind === "question";
-        if (call.to.includes(endpoint) || call.passed.includes(endpoint) || !wants(device.wishes) || now < due || (!asks && due < joined)) continue;
+        if (call.to.includes(endpoint) || call.has.includes(endpoint) || call.passed.includes(endpoint) || !wants(device.wishes) || now < due || (!asks && due < joined)) continue;
         if (asks && (call.first || call.due - SHORT_MS < joined) && this.before?.told(endpoint, todays(call.pane), of.id)) { call.passed.push(endpoint); continue; }
         call.to.push(endpoint);
         void this.push.send(endpoint, alertFor, call.kind !== "finished").then((taken) => {

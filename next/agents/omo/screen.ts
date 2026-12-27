@@ -95,6 +95,8 @@ export function activity(screen: Screen): { working: boolean; count: number } | 
   return /\b(?:waiting_background|waiting_children|waiting_human|done|idle|reflecting)\b/.test(footer) ? { working: false, count } : null;
 }
 
-/** The line at its foot counts how much of the model's memory is full: nothing yet. What went wrong all the same is to be read. */
-export const unsaid = (terminal: string): string | null => input(terminal) !== null && !/^ *(?:Error|Warning): /m.test(terminal)
+export const fails = (terminal: string): boolean => /^ *Error: /m.test(terminal);
+
+/** The line at its foot counts how much of the model's memory is full: nothing yet. What went wrong all the same is to be read; what it only warns of as it starts, as that it is offline, keeps nobody from beginning. */
+export const unsaid = (terminal: string): string | null => input(terminal) !== null && !fails(terminal)
   && /(?:^|[ …]• )0\/\S+ \(0\.0%\)/.test(linesOf(terminal).findLast((line) => /\d\/\S+ \(\d/.test(line)) ?? "") ? terminal : null;

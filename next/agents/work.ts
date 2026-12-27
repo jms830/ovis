@@ -33,6 +33,8 @@ export class Work {
   /** Latest foreground report, and the person's last message even if it has scrolled out of the chat page. */
   activity?: Extract<Told, { type: "activity" }> & { prompt: number | null };
   #prompt: number | null = null;
+  #lifecycle = false;
+  #replyFailed = false;
   #plan = new Map<string, Step>();
   #turn = 0;
   #wakes: number | undefined;
@@ -51,14 +53,27 @@ export class Work {
   constructor(private begins: boolean, private readonly steers: boolean) { this.#over = begins; }
 
   take(item: Told): void {
-    if (item.type === "user" && !item.during) this.#prompt = item.at;
+    if (item.type === "user" && !item.during) { this.#prompt = item.at; this.#replyFailed = false; }
     if (item.type === "activity") {
+      // A reply can precede an automatic retry by minutes. Once the program reports its own
+      // lifecycle, only that report can end the run, with the outcome of the last attempt.
+      if (item.source === "lifecycle" || item.source === "waiting") this.#lifecycle = true;
+      if (item.source === "reply") {
+        this.#replyFailed = item.failed === true;
+        if (this.#lifecycle && !item.working) {
+          this.activity = { ...item, prompt: this.#prompt, failed: this.#replyFailed };
+          return;
+        }
+      }
+      if (item.wake) this.#replyFailed = false;
       const previous = this.activity;
       // A lifecycle snapshot supplies a fresh count. Individual tool and model steps do not.
       const count = item.count ?? previous?.count;
       const wake = item.wake || (previous?.wake && previous.prompt === this.#prompt);
-      const failed = item.failed || (!item.working && previous?.failed && previous.prompt === this.#prompt);
-      this.activity = { ...item, prompt: this.#prompt, ...count !== undefined && { count }, ...wake && { wake }, ...failed && { failed } };
+      // Waiting for the person after an error is terminal even if the run flag lingers.
+      const working = item.working && !(item.source === "waiting" && this.#replyFailed);
+      const failed = !working && (item.failed || this.#replyFailed);
+      this.activity = { ...item, working, prompt: this.#prompt, ...count !== undefined && { count }, ...wake && { wake }, ...failed && { failed } };
       return;
     }
     if (item.type === "over") this.#rests = true; else if (item.type === "asked" || item.type === "call" || item.type === "text" || item.type === "thinking" || beginsTurn(item)) this.#rests = false;

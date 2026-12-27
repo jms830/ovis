@@ -96,11 +96,11 @@ export class Rests {
     for (const pane of panes) {
       if (!pane.agent) { all.delete(pane.id); continue; }
       const resting = pane.status === "idle" || pane.status === "done", mark = marks.get(pane.id) ?? pane.status, before = all.get(pane.id), same = before?.mark === mark && before?.agent === pane.agent.id;
-      const known: Known = same ? before! : { mark, agent: pane.agent.id, looks: 0, looking: false, looked: false, more: before?.agent === pane.agent.id && before.more.asks && pane.status === "working" ? { asks: before.more.asks } : {}, at: 0, from: now, began: before?.agent !== pane.agent.id || before.rests ? now : before.began, rested: before?.agent === pane.agent.id ? before.rested : undefined, rests: resting, busy: 0, old: old && pane.status !== "working", told: new Set(), seen: false, over: false, activity: before?.agent === pane.agent.id ? before.activity : undefined };
+      const known: Known = same ? before! : { mark, agent: pane.agent.id, looks: 0, looking: false, looked: false, more: before?.agent === pane.agent.id && before.more.asks && pane.status === "working" ? { asks: before.more.asks } : {}, at: 0, from: now, began: before?.agent !== pane.agent.id || before.rests ? now : before.began, rested: before?.agent === pane.agent.id ? before.rested : undefined, rests: resting, busy: 0, old: old && (pane.status !== "working" || !!agentOf(pane.agent.id)?.activity), told: new Set(), seen: false, over: false, activity: before?.agent === pane.agent.id ? before.activity : undefined };
       all.set(pane.id, known);
       const agent = agentOf(pane.agent.id);
       // A watch can begin the next turn under exactly the same runtime mark. An ordinary idle pane costs nothing.
-      const follows = agent?.activity && pane.status !== "blocked" && (!known.looked || !resting || known.activity?.shown.status === "working" || !!known.activity?.shown.backgroundCount);
+      const follows = agent?.activity && pane.status !== "blocked" && (!known.looked || ((now - known.at >= BEGINS_MS || now < known.at) && (!resting || known.activity?.shown.status === "working" || !!known.activity?.shown.backgroundCount)));
       const works = pane.status === "working" && !pane.background, asks = works && agent?.background && now - known.at >= (known.over ? BEGINS_MS : ENDS_MS);
       const wanted = agent?.activity ? follows : asks || (known.looks < LOOKS ? resting || (works && !pane.since) : goesOn(known) && now - known.at >= AGAIN_MS);
       // it may ask at any time while it works
@@ -108,7 +108,7 @@ export class Rests {
       if (known.looking || !(wanted || only)) continue;
       const { promise, resolve } = Promise.withResolvers<void>();
       due.push({ pane, known, only, looked: resolve });
-      if (!same || follows) first.push(promise);
+      if (!same) first.push(promise);
     }
     // who was looked at least comes first
     this.#due = due.sort((a, b) => a.known.looks - b.known.looks);
@@ -153,7 +153,9 @@ export class Rests {
   async #read(pane: Pane, known: Known): Promise<void> {
     const follows = agentOf(pane.agent!.id);
     if (follows?.activity) {
-      const next = await activity(this.runtime, this.chats, pane, follows, known.activity);
+      const next = await activity(this.runtime, this.chats, pane, follows, known.activity, known.mark);
+      // A slow first look can finish after the initial list has already gone out.
+      if (known.old && !known.looked && next.shown.status === "done") next.shown.previous = true;
       if (known.activity?.shown.since !== next.shown.since || known.activity?.shown.status !== next.shown.status) {
         known.told.clear();
         known.seen = false;
