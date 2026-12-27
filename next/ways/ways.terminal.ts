@@ -1185,7 +1185,7 @@ export const TERMINAL_WAYS: Ways = {
     equal(await page.getByRole("textbox", { name: "Input line" }).inputValue(), "");
   } },
 
-  "on a Mac Cmd and an arrow go to the ends of the line, behind a syllable that is still open, and elsewhere they are the browser's": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "MacIntel", touch: 0 }, async walk({ page, pc, open }) {
+  "on a Mac Cmd and an arrow go to the ends of the line, right behind Hangul too, and with one key more they are the browser's": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "MacIntel", touch: 0 }, async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.print("$ ");
     await open(TERMINAL);
@@ -1193,6 +1193,7 @@ export const TERMINAL_WAYS: Ways = {
     await canvas(page).click();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", { text: "\ud55c", selectionStart: 1, selectionEnd: 1 });
+    await cdp.send("Input.insertText", { text: "\ud55c" });
     for (const key of ["Meta+ArrowLeft", "Meta+ArrowRight", "Meta+Shift+ArrowLeft", "Meta+Alt+ArrowRight", "Control+ArrowLeft"]) await page.keyboard.press(key);
     // the last one goes to the program everywhere: once it is there, all before it has gone where it goes
     await until(() => terminal.typed.endsWith("\x1b[1;5D"));
@@ -1221,7 +1222,9 @@ export const TERMINAL_WAYS: Ways = {
     await until(() => terminal.typed.endsWith("\x1b[C"));
     equal(terminal.typed, "\x1b[D\x1b[C");
     await held(3, "\x1b[D");
-    await tap(pad);
+    // with the pad open a tap beside it closes that, and does nothing else
+    await page.touchscreen.tap(...await middle(pad));
+    await gone(arrow("ArrowLeft"));
     await tap(bar.getByRole("button", { name: "Ctrl", exact: true }));
     await tap(pad);
     await held(3, "\x1b[1;5D");
