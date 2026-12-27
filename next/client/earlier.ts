@@ -5,7 +5,7 @@ import { PASTED, type Sent, uuid } from "./outbox.ts";
 import type { PcView } from "./pc.ts";
 import { oldName, recall, remember, unsentIn } from "./remember.ts";
 import { keptRun, RUN, RUNTIME } from "./run.ts";
-import { written } from "./whose.ts";
+import { known, written } from "./whose.ts";
 
 /** Texts leave their panes for the old client's "Recover unsent text", in its words. */
 export interface Text { kind: "message" | "line" | "held" | "pending"; text: unknown; agent_only?: true; message_id?: unknown; v?: 2; /** It may have arrived already. */ unsure?: true; /** No pane lost it: it stands in its chat, too. */ copy?: true }
@@ -49,6 +49,7 @@ export const settle = async (
     const now = typeof run === "function" ? run() : { run, runtime };
     return leavePanes(address, now.run, own, title, now.runtime ?? (now.pc?.entities.get("pc") as Pc | undefined)?.runtime);
   };
+  await known();
   // the tabs of this client hear of it at once, and what one has written another is to see
   return "locks" in navigator ? navigator.locks.request("ovis-earlier", act) : act();
 };
@@ -57,6 +58,7 @@ const sameText = ({ machine_id, pane_id, kind, text, message_id, agent_only }: R
 /** Keeps an expired message for a PC no longer in the list where unsent texts are recovered. Answers notice flags, "" when empty, or false if storage failed. */
 export async function recover(sent: Sent, title?: string): Promise<string | false> {
   if (sent.what.kind !== "message") return "";
+  try { await known(); } catch (error) { console.warn(error); return false; }
   const text = await inWords({ text: sent.what.text, files: sent.what.files.map(({ file }) => file) });
   if (!text.trim()) return "";
   const flags = (sent.unsure ? "u" : "s") + (sent.what.files.some(({ name }) => !PASTED.test(name)) ? "f" : "");

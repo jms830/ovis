@@ -20,11 +20,13 @@ export function accountHere(store: Pick<AccountStore, "get"> = indexedAccountSto
     now = read;
     window.dispatchEvent(new StorageEvent("storage"));
   };
-  const looked = (): void => { look().catch((error: unknown) => { console.warn(error); }); };
+  let reads = 0;
+  const looked = (): void => { reads += 1; look().catch((error: unknown) => { console.warn(error); }).finally(() => { reads -= 1; }); };
   watchAccountWrites();
   window.addEventListener(ACCOUNT_SESSION_EVENT, looked);
   looked();
-  return () => now;
+  // one that could not be read is read again for whoever asks
+  return () => { if (now === undefined && reads === 0) looked(); return now; };
 }
 
 /** Whether this browser may reach a PC by itself: somebody is signed in here, or it was paired with one. */

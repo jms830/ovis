@@ -12440,7 +12440,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
 
   "a text that was written under one account is found again by that one alone": { async walk({ page, pc, open }) {
     // as the hosted shell and the apps hand it in; the page of a PC has no accounts
-    await page.addInitScript("globalThis.ovisWay = (near) => ({ ...near, account: () => localStorage.who ?? null });");
+    await page.addInitScript("globalThis.ovisWay = (near) => ({ ...near, account: () => globalThis.asWhom = localStorage.who ?? null });");
     await leaves(page, { who: "ana", "ovis:unsent:old": unsent("a-pc-of-before", "p", "of nobody knows whom", {}) });
     const line = page.getByRole("status").filter({ hasText: "Recover unsent text" });
     /** What the pane says and has in its menu, and what the window shows where that can be opened. */
@@ -12448,6 +12448,8 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
       await page.evaluate((who) => { if (who === null) localStorage.removeItem("who"); else localStorage["who"] = who; }, who);
       await open("/pane/export");
       await see(box(page));
+      // the page has asked whose it is, and was told of this one
+      await until(() => page.evaluate((who) => (globalThis as { asWhom?: string | null }).asWhom === who, who));
       await tap(page.locator("main > header").getByRole("button", { name: "More", exact: true }));
       const more = page.getByRole("dialog").getByRole("button", { name: "Recover unsent text" });
       await see(page.getByText("Copy link"));
@@ -12465,6 +12467,22 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
     deepEqual(await finds(null), []);
     deepEqual(await finds("ben"), []);
     deepEqual(await finds("ana"), ["ana wrote this"]);
+  } },
+
+  "words leave a pane only once it is known under which account they were written": { async walk({ page, pc, open }) {
+    await page.addInitScript("globalThis.ovisWay = (near) => ({ ...near, account: () => globalThis.whoIsIn });");
+    await leaves(page, {});
+    await open("/pane/export");
+    await box(page).fill("ana wrote this");
+    await until(async () => await storedAs(page, "ovis:composer-draft:export") === "ana wrote this");
+    pc.put({ ...pc.entities.get("pc") as Pc, run: "second" });
+    await until(async () => await box(page).inputValue() === "");
+    const texts = (): Promise<{ text: string; account?: string }[]> => page.evaluate("Object.entries(localStorage).filter(([key]) => key.startsWith('ovis:unsent:')).map(([, one]) => JSON.parse(one))");
+    deepEqual([await texts(), await storedAs(page, "ovis:composer-draft:export")], [[], "ana wrote this"]);
+    await page.evaluate("globalThis.whoIsIn = 'ana'; window.dispatchEvent(new StorageEvent('storage'))");
+    await until(async () => (await texts()).length === 1);
+    deepEqual((await texts()).map(({ text, account }) => ({ text, account })), [{ text: "ana wrote this", account: "ana" }]);
+    equal(await storedAs(page, "ovis:composer-draft:export"), null);
   } },
 
   "a text that was not sent is not shown to whoever is signed out, as a draft is not": { async walk({ page, pc, open }) {
