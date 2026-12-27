@@ -88,6 +88,13 @@ it("reads on over a line it does not know", async () => {
   expect(words((await records.read(record(line(said("one")), line({ type: "new" }), line(said("two")))))!.entries)).toEqual(["one", "two"]);
 });
 
+it("returns no delta when a record was cut behind its cursor", async () => {
+  const file = record(line(said("first"))), first = (await records.read(file))!;
+  appendFileSync(file, line(said("discarded"), "missing"));
+  appendFileSync(file, line(said("new branch"), "0"));
+  expect(await records.read(file, { after: first.after })).toBeNull();
+});
+
 it("tells what herdr-core typed into an agent as notes, and leaves a person's words as they are", async () => {
   const { entries } = (await records.read(record(...[
     "<hc>t3m hub-repair exited (signal 1). Read: hc read t3m</hc>", '<hc from="t45 lead" reach="hc send t45 when done or stuck">\nReview x.rs\n</hc>', '<hc from="t7 review">The prompt was <hc>hello</hc></hc>',

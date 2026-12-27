@@ -483,7 +483,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
   /** A whole read is commonly requested by the list, chat and writing stream in the same second.
    * Keep the parsed result while the exact file revision is unchanged. The revision includes the
    * inode and change times, so replacing a same-sized transcript cannot reuse it. */
-  const wholeReads = new Map<string, { revision: string; size: number; changedAt: number; settled: boolean; promise: Promise<Stretch | null> }>();
+  const wholeReads = new Map<string, { revision: string; size: number; changedAt: number; lookedAt: number; settled: boolean; promise: Promise<Stretch | null> }>();
   let wholeReadBytes = 0;
   const revisionOf = async (record: string): Promise<{ revision: string; size: number; changedAt: number }> => {
     const { dev, ino, size, mtimeNs, ctimeNs } = await stat(record, { bigint: true });
@@ -517,6 +517,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
       let window = WINDOW, all = await near(Math.max(0, after - window));
       while (window < after && !all.some(({ at }) => at < after)) all = await near(Math.max(0, after - (window *= 4)));
       const lines = standing(all, placeBy, after);
+      if (!lines) return null;
       const next = lines?.filter(({ at }) => at >= Math.max(after, begin));
       return next ? selected(stretch(next, toldBy, null, all.at(-1)?.end ?? after, await begun(file, begin, next, from)), lines) : null;
     }
