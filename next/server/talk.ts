@@ -164,7 +164,7 @@ export class Talk {
    */
   first(pane: string, given: Message & { agent?: string | undefined }, access: AbortSignal, begins?: Begins): Promise<Receipt> {
     return this.receipts.once(given.request, async () => {
-      let target: { program: string; conversation: string | null } | undefined;
+      let target: { program: string | undefined; conversation: string | null } | undefined;
       try {
         let stands = 0;
         for (const end = Date.now() + STARTS_MS; stands < STANDS; await Bun.sleep(STARTED_MS)) {
@@ -177,14 +177,15 @@ export class Talk {
           if (target?.conversation) {
             if (found && (found.program !== target.program || (conversation && conversation !== target.conversation))) return { result: "refused", why: "conversation" };
           } else if (found?.program) {
-            if (target?.program !== found.program) stands = 0;
+            if (target?.program !== undefined && target.program !== found.program) stands = 0;
             target = { program: found.program, conversation };
           }
           const look = await this.questions.look(pane).catch(() => null);
           if (look?.question) return { result: "refused", why: "question" };
           if (look?.agent && given.agent && look.agent.id !== given.agent) return { result: "refused", why: "conversation" };
-          const ready = found?.program && target?.conversation === conversation && look && look.agent === found.agent;
+          const ready = look && (!found || look.agent === found.agent) && (!target?.conversation || conversation === target.conversation);
           stands = ready && !look.early && line(look) ? stands + 1 : 0;
+          if (stands >= STANDS && !target && look?.agent) target = { program: found?.program, conversation };
           if (stands < STANDS && Date.now() > end) return { result: "refused", why: !found?.program ? "no_agent" : target?.conversation && !conversation ? "conversation" : "no_input" };
         }
       } catch { return { result: "refused", why: "failed" }; }
