@@ -2,10 +2,10 @@ import { expect, it } from "bun:test";
 
 const stood = Object.getOwnPropertyDescriptor(globalThis, "location");
 Object.assign(globalThis, { window: globalThis.window ?? globalThis, matchMedia: globalThis.matchMedia ?? (() => ({ matches: false })), localStorage: globalThis.localStorage ?? { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
-if (!stood) Object.defineProperty(globalThis, "location", { configurable: true, value: new URL("http://localhost/next/") });
+if (!stood) Object.defineProperty(globalThis, "location", { configurable: true, value: new URL("http://localhost/") });
 const { linkedIn } = await import("./new-link.ts");
 
-const says = (said: Record<string, string>) => linkedIn(`https://pc.example/next/new?${new URLSearchParams(said)}`), folder = (cwd: string): string | undefined => says({ cwd })?.folder;
+const says = (said: Record<string, string>) => linkedIn(`https://pc.example/new?${new URLSearchParams(said)}`), folder = (cwd: string): string | undefined => says({ cwd })?.folder;
 
 it("takes from a link what a person could have typed, and says that it left something out", () => {
   expect(says({ cwd: "/home/ben/Locally", name: "VOR-12", agent: "claude", first: "Fix it\r\nand test" })).toEqual({ folder: "/home/ben/Locally", name: "VOR-12", agent: "claude", first: "Fix it\nand test", left: false });
@@ -14,7 +14,7 @@ it("takes from a link what a person could have typed, and says that it left some
   expect(says({ name: "x".repeat(300) })).toEqual({ name: "x".repeat(80), left: true });
   expect(says({ first: "x".repeat(1_000_000) })).toEqual({ left: true });
   expect([says({}), says({ settings: "usage" })]).toEqual([null, null]);
-  expect(linkedIn("https://pc.example/next/new?name=One&name=Two")).toEqual({ name: "One", left: true });
+  expect(linkedIn("https://pc.example/new?name=One&name=Two")).toEqual({ name: "One", left: true });
 });
 
 it("takes no folder of another host, however it is written, nor one from nowhere", () => {

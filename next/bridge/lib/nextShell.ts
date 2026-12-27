@@ -8,6 +8,7 @@
  * to have it, or that does not let this device in, comes back here.
  */
 import { SERVER_ID_PATTERN } from "../../../packages/protocol/relay-id.ts";
+import { newWork } from "../../protocol/old-link.ts";
 import { serverIdOfPath } from "./shellMode.ts";
 import { firstTabVisit, markTabVisited } from "./relay/shellRoute.ts";
 import type { Transport } from "./transport.ts";
@@ -21,8 +22,8 @@ export const NEXT_META = "ovis-next";
  * leads on once it has reached the PC.
  */
 const READY = "ovis:next-ready";
-/** Somebody asked for today's Ovis: in this tab, until it is closed or they are done with what it was for and go back to the new page that this names; or on this device from then on ("today"). Both are read and written in newScreens.ts too. */
-const STAY = "ovis:next-stay", SCREENS = "ovis:screens";
+/** Somebody asked for today's Ovis: in this tab, until it is closed or they are done with what it was for and go back to the new page that this names. It is read and written in newScreens.ts too. */
+const STAY = "ovis:next-stay";
 /** The address of a new page, of whichever PC. */
 export const NEW_PAGE = /^\/s\/[0-9a-f]{32}\/next\/#\//;
 /** Whoever has not seen a pane in today's screens knows no earlier ones, and is not to be told of them (next/client/screens/list.tsx). Today's page shows one of its own accord while it pairs: this is how it was before. */
@@ -72,9 +73,10 @@ function open(next: string): void {
 }
 /** To the new page, also from today's in its place, as the worker shows that where there is no network: there only the fragment is another, which loads nothing. */
 export function goTo(next: string, replace: boolean): void {
-  const here = location.pathname;
+  const here = location.pathname + location.search;
   if (replace) location.replace(next); else location.assign(next);
-  if (new URL(next, location.href).pathname === here) location.reload();
+  const { pathname, search, hash } = new URL(next, location.href);
+  if (hash && pathname + search === here) location.reload();
 }
 
 /** Today's page shows its PC. From the first press on it is in use, and not taken from under somebody's hands: the new one opens at the next start. */
@@ -105,12 +107,6 @@ const asked = ({ search, hash }: Pick<URL, "search" | "hash">): URLSearchParams 
 /** Whether today's page, which loads this before it shows anything, was opened for a pane; null once it has reached its PC, from when on the pane it shows is the one somebody looks at. */
 let forPane: boolean | null = "location" in globalThis && asked(location).has("pane");
 
-/** The form of new work that a link asks for, after the address of its PC, with what the link says for it: the form looks at that itself (next/client/new-link.ts). A tab of no workspace is one of its own. null for another kind of thing. */
-export function newWork(want: URLSearchParams): string | null {
-  const kind = want.get("new"), /* the id of a pane of herdr begins with that of its workspace */ ws = kind === "tab" ? want.get("ws") ?? /^([^:]+):/.exec(want.get("pane") ?? "")?.[1] : undefined, said = new URLSearchParams(["cwd", "name", "agent", "first"].flatMap((name) => want.getAll(name).map((value) => [name, value]))).toString();
-  return kind === "workspace" || kind === "tab" ? `/new${ws ? `/${encodeURIComponent(ws)}` : ""}${said && `?${said}`}` : null;
-}
-
 /** Where the new screens show what today's address `url` does; null where today's page is the one to open. */
 export function nextAddress(url: string, isReady: (serverId: string) => boolean): string | null {
   const place = new URL(url), id = /^\/s\/([^/]+)\/$/.exec(place.pathname)?.[1];
@@ -126,7 +122,7 @@ export function nextAddress(url: string, isReady: (serverId: string) => boolean)
   return nextHome(id) + (pane ? nextPane(id, want.get("machine") ?? "local", pane, file ? null : want.get("view")) + (file ? `/file/${encodeURIComponent(file)}` : "") : "/");
 }
 
-const stays = (): boolean => { try { return sessionStorage.getItem(STAY) !== null || localStorage.getItem(SCREENS) === "today"; } catch { return false; } };
+const stays = (): boolean => { try { return sessionStorage.getItem(STAY) !== null; } catch { return false; } };
 
 /** The PC of this page of today's, where it has the new screens. */
 export function newHere(): string | null {
