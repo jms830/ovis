@@ -1230,6 +1230,34 @@ export const TERMINAL_WAYS: Ways = {
     await held(3, "\x1b[1;5D");
   } },
 
+  "a key of the bar leaves a phone's keyboard as it is, down or up, and no field of a terminal asks it to offer words": { async walk({ page, pc, open }) {
+    await chosen(page, { settings: { terminalInputMode: "line" } });
+    const terminal = pc.terminal("pay"), field = face(page).locator("textarea.xterm-helper-textarea"), line = page.getByRole("textbox", { name: "Input line" }), escape = page.locator(".terminal").getByRole("button", { name: "Esc", exact: true });
+    const has = (): Promise<boolean> => line.evaluate((line) => line === line.ownerDocument.activeElement);
+    terminal.print("$ ");
+    await open(TERMINAL);
+    await shows(page, "$");
+    for (const [one, capitals] of [[field, "off"], [line, "none"]] as const) deepEqual(await one.evaluate((one) => ["autocomplete", "autocorrect", "autocapitalize", "spellcheck"].map((name) => one.getAttribute(name))), ["off", "off", capitals, "false"]);
+    await tap(escape);
+    await until(() => terminal.typed === "\x1b");
+    equal(await page.evaluate("document.activeElement.tagName"), "BODY");
+    // Android's Back puts the keyboard away and leaves the field the focus: any tap would bring it again, but for a field that wants none as the click comes
+    await line.focus();
+    await page.evaluate("globalThis.wants = []; document.addEventListener('click', () => wants.push(document.activeElement.inputMode), true)");
+    await tap(escape);
+    await until(() => terminal.typed === "\x1b\x1b");
+    deepEqual(await page.evaluate("wants"), ["none"]);
+    ok(await has(), "the line lost the focus");
+    await until(async () => await line.evaluate((line) => (line as HTMLTextAreaElement).inputMode) === "");
+    // and while it is up nothing is changed at the field, which would put it away
+    await keyboard(page, true);
+    await page.evaluate("globalThis.changed = 0; new MutationObserver(() => { changed += 1; }).observe(document.activeElement, { attributes: true, attributeFilter: ['inputmode'] })");
+    await tap(escape);
+    await until(() => terminal.typed === "\x1b\x1b\x1b");
+    ok(await has(), "the line lost the focus");
+    deepEqual(await page.evaluate("[wants.at(-1), changed]"), ["", 0]);
+  } },
+
   "a PC's window has the terminal at its own size, unless somebody chose another way": { size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.print("$ ");

@@ -277,16 +277,14 @@ function fileText(message: string): string {
 
 async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCase, controls: Map<string, string | null>, stub: ModelStub): Promise<CaseResult> {
   const started = Date.now();
-  // The first paste needs a viewer on Codex and can create a session on
-  // OpenCode. Select the new binding before preparing any Chat draft.
-  if (controls.size === 0) {
-    controls.set(item.text, await agent.control(item.text, stub));
-    await showPane(page, agent.pane);
-  }
   const composer = composerOf(page);
   const problems: string[] = [];
-  if (item.pasted !== "file" && !controls.has(item.text)) controls.set(item.text, await agent.control(item.text, stub));
+  // plain words that were pasted into Chat are recorded as they are, and need no control
+  const first = controls.size === 0;
+  if (!item.pasted && !controls.has(item.text)) controls.set(item.text, await agent.control(item.text, stub));
   await agent.reset(stub);
+  // The first control makes the session on OpenCode, and a reset can start the test CLI anew in another pane.
+  if (first || !decodeURIComponent(page.url()).endsWith(`/pane/${agent.pane}`)) await showPane(page, agent.pane);
   const asks = async (): Promise<boolean> => !(await composer.box.getAttribute("aria-label"))?.startsWith("Message ");
   // what is written while the chat still shows an earlier question belongs to that
   await until(async () => !await asks(), "the chat shows no question", 15_000);
@@ -300,7 +298,7 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
     await fillCase(composer, item);
   }
   // A trailing backslash can continue a line. Then the original text is the control.
-  const expected = item.pasted === "file" ? item.text : controls.get(item.text) ?? item.text;
+  const expected = item.pasted ? item.text : controls.get(item.text) ?? item.text;
   if (item.state === "approval") {
     // the box takes the answer from the moment its question is there
     await until(asks, "the chat shows the question", 15_000);
@@ -312,15 +310,15 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
   const noteBefore = await composer.note();
 
   await composer.send.click();
-  // a press on what nobody can have read yet does nothing: a person presses again
-  if (item.state === "approval") await until(async () => {
-    if (hostAnswers.length > 0 || (await composer.note()) !== noteBefore) return true;
+  // A press right after a question came or went does nothing, as nobody can have read what it is for now: a person presses again after a moment.
+  const settled = async (): Promise<boolean> => hostAnswers.length > 0 || (await composer.note()) !== noteBefore;
+  for (let presses = 2; (item.state === "approval" || item.state === "after-reply") && presses < 5 && !await until(settled, "", 2_000).then(() => true, () => false); presses++) {
+    console.log(`press ${presses}: ${agent.kind} ${width} ${item.name}`);
     await composer.send.click();
-    return false;
-  }, "the box answers the press at a question", 10_000).catch(() => undefined);
+  }
   // the box is empty at once: what became of the message the PC answers, or the box says why it sent none
-  await until(async () => hostAnswers.length > 0 || (await composer.note()) !== noteBefore, "the send settles", 30_000)
-    .catch(() => problems.push("the send did not settle in 30 s"));
+  await until(settled, "the send settles", 30_000)
+    .catch(async () => problems.push(`the send did not settle in 30 s: the box is ${JSON.stringify(await composer.box.getAttribute("aria-label"))} and holds ${JSON.stringify(await composer.box.inputValue())}, Send is ${await composer.send.isEnabled() ? "on" : "off"}`));
   if (item.state === "draft" && hostAnswers[0] === "refused: draft") await clearAndSend(agent, composer, problems);
   if (item.state === "busy") {
     stub.release();
@@ -375,7 +373,9 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
 async function clearAndSend(agent: AgentPane, composer: ReturnType<typeof composerOf>, problems: string[]): Promise<void> {
   const note = await composer.note(), held = await agent.box();
   if (held !== DRAFT_TEXT) problems.push(`the refused send changed the draft to ${JSON.stringify(held)}`);
-  if (!note?.includes(DRAFT_TEXT)) problems.push(`the chat does not show the draft: ${note ?? "no note"}`);
+  if (agent.kind !== "opencode" && !note?.includes(DRAFT_TEXT)) problems.push(`the chat does not show the draft: ${note ?? "no note"}`);
+  // Ovis cannot take words out of OpenCode's line: there the chat offers to try again, and the message counts as not sent
+  if (agent.kind === "opencode") return;
   await composer.action("Clear it and send").click();
   await until(async () => hostAnswers.length > 1, "Clear it and send answered", 15_000).catch(() => problems.push("Clear it and send got no answer"));
 }
