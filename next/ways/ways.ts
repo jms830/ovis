@@ -11104,7 +11104,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
   "a first message refused after a switch comes back to the box with the reason": { async walk({ page, pc, open }) {
     pc.agents = [{ ...pc.agents[0]!, first: true }];
     pc.next = (request) => ({ request, result: "refused", why: "conversation" });
-    await open("/next/new");
+    await open("/new");
     await picks(page, "Claude Code");
     await page.getByRole("textbox", { name: "First message" }).fill("For the original terminal only");
     await page.getByRole("button", { name: "Start", exact: true }).tap();
@@ -13104,7 +13104,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
       globalThis.setTimeout = ((done: () => void, ms?: number) => wait(done, ms === 6_000 ? 60_000 : ms)) as typeof setTimeout;
       globalThis.WebSocket = class extends WebSocket { constructor(url: string) { super(url.replace("/v1/", "/none/")); } } as typeof WebSocket;
     });
-    await open("/next/settings/appearance");
+    await open("/settings/appearance");
     const dark = page.getByRole("radiogroup", { name: "Theme", exact: true }).getByRole("radio", { name: "Dark" });
     await see(dark);
     await until(() => news === 1);
