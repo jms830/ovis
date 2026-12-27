@@ -1194,10 +1194,12 @@ export const TERMINAL_WAYS: Ways = {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", { text: "\ud55c", selectionStart: 1, selectionEnd: 1 });
     await cdp.send("Input.insertText", { text: "\ud55c" });
+    await page.evaluate("globalThis.kept = []; addEventListener('keydown', ({ key, defaultPrevented }) => { if (key.startsWith('Arrow')) kept.push(defaultPrevented); })");
     for (const key of ["Meta+ArrowLeft", "Meta+ArrowRight", "Meta+Shift+ArrowLeft", "Meta+Alt+ArrowRight", "Control+ArrowLeft"]) await page.keyboard.press(key);
     // the last one goes to the program everywhere: once it is there, all before it has gone where it goes
     await until(() => terminal.typed.endsWith("\x1b[1;5D"));
     equal(terminal.typed, "\ud55c\x01\x05\x1b[1;5D");
+    deepEqual(await page.evaluate("kept.slice(0, 4)"), [true, true, false, false]);
   } },
 
   "an arrow of the keys that is held goes on until it is let go of, with the Ctrl that was held for it, and a tap is one": { async walk({ page, pc, open }) {

@@ -183,7 +183,7 @@ class AgentPane {
     }
     await until(() => this.ready(), `${this.kind} idle after the control`, 15_000);
     const recorded = this.profile.userMessages().slice(before);
-    if (recorded.length !== 1) throw new Error(`${this.kind} recorded ${recorded.length} messages for one control paste`);
+    if (recorded.length !== 1) throw new Error(`${this.kind} recorded ${recorded.length} messages for one control paste: ${JSON.stringify(recorded.map((one) => one.slice(0, 80)))}`);
     return recorded[0]!;
   }
 }
@@ -309,17 +309,14 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
   const screenBefore = await agent.plain();
   const noteBefore = await composer.note();
 
+  // For a second after a question came, or a turn ended, a press is taken for one that was meant for what stood there before (TWICE_MS in next/client/composer.tsx)
+  if (item.state === "approval" || item.state === "after-reply") await sleep(1_200);
   await composer.send.click();
-  // A press right after a question came or went does nothing, as nobody can have read what it is for now: a person presses again after a moment.
   const settled = async (): Promise<boolean> => hostAnswers.length > 0 || (await composer.note()) !== noteBefore;
-  for (let presses = 2; (item.state === "approval" || item.state === "after-reply") && presses < 5 && !await until(settled, "", 2_000).then(() => true, () => false); presses++) {
-    console.log(`press ${presses}: ${agent.kind} ${width} ${item.name}`);
-    await composer.send.click();
-  }
   // the box is empty at once: what became of the message the PC answers, or the box says why it sent none
   await until(settled, "the send settles", 30_000)
     .catch(async () => problems.push(`the send did not settle in 30 s: the box is ${JSON.stringify(await composer.box.getAttribute("aria-label"))} and holds ${JSON.stringify(await composer.box.inputValue())}, Send is ${await composer.send.isEnabled() ? "on" : "off"}`));
-  if (item.state === "draft" && hostAnswers[0] === "refused: draft") await clearAndSend(agent, composer, problems);
+  if (item.state === "draft") await clearAndSend(agent, composer, problems);
   if (item.state === "busy") {
     stub.release();
     await stub.setMode("reply");
@@ -359,10 +356,9 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
     if (hostAnswers.at(-1) !== "delivered") problems.push(`it was sent, and the PC said ${hostAnswers.at(-1) ?? "nothing"}`);
     // Whitespace that ends a message says nothing: Ovis drops it and adds a space that closes an agent's @ popup
     // (next/server/talk.ts), and Claude, Codex and Pi drop it from a paste themselves.
-    const said = item.pasted === "file" ? fileText(recorded[0]!) : item.state === "unseen-space" ? recorded[0]!.trimStart() : recorded[0]!;
+    const said = item.pasted === "file" ? fileText(recorded[0]!) : item.state === "unseen-space" ? recorded[0]!.replace(/^[ \u00a0]/u, "") : recorded[0]!;
     if (said.trimEnd() !== expected.trimEnd()) problems.push(`recorded ${JSON.stringify(recorded[0])}, where a paste records ${JSON.stringify(expected)}`);
-    // over a draft, a send may leave the draft as it was (an agent that queued the message), but nothing else
-    if (boxAfter !== "" && !(item.state === "draft" && boxAfter === DRAFT_TEXT)) problems.push(`the box still holds ${JSON.stringify(boxAfter)}`);
+    if (boxAfter !== "") problems.push(`the box still holds ${JSON.stringify(boxAfter)}`);
     if (composerAfter !== "") problems.push(`the composer still holds ${JSON.stringify(composerAfter)}`);
   }
   if (problems.length > 0) outcome = "fail";
@@ -372,12 +368,14 @@ async function runCase(page: Page, agent: AgentPane, width: Width, item: SendCas
 /** Over somebody's draft nothing was typed, and the chat shows their words; "Clear it and send" puts the message in their place. */
 async function clearAndSend(agent: AgentPane, composer: ReturnType<typeof composerOf>, problems: string[]): Promise<void> {
   const note = await composer.note(), held = await agent.box();
+  if (hostAnswers[0] !== "refused: draft") return void problems.push(`over a draft the PC said ${hostAnswers[0] ?? "nothing"}`);
   if (held !== DRAFT_TEXT) problems.push(`the refused send changed the draft to ${JSON.stringify(held)}`);
   if (agent.kind !== "opencode" && !note?.includes(DRAFT_TEXT)) problems.push(`the chat does not show the draft: ${note ?? "no note"}`);
   // Ovis cannot take words out of OpenCode's line: there the chat offers to try again, and the message counts as not sent
   if (agent.kind === "opencode") return;
   await composer.action("Clear it and send").click();
   await until(async () => hostAnswers.length > 1, "Clear it and send answered", 15_000).catch(() => problems.push("Clear it and send got no answer"));
+  if (hostAnswers.length > 1 && hostAnswers.at(-1) !== "delivered") problems.push(`Clear it and send: the PC said ${hostAnswers.at(-1)}`);
 }
 
 let origin = "";
