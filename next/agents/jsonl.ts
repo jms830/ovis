@@ -38,7 +38,7 @@ export type Told =
   /** Something of this call went wrong, or of the last one that is open, whatever its answer says of itself. */
   | { type: "failed"; what: string }
   /** The turn ends here. One that does not say so ends with the next message. */
-  | { type: "over" }
+  | { type: "over"; /** Where the last that was said in it tells only when that began. */ at?: number }
   /** Its model is asked something, which may stand nowhere else in what is told: where the turn was over one begins. */
   | { type: "asked" }
   /** That, or all of it, and how, where not well. */

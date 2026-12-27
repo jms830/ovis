@@ -54,7 +54,9 @@ it("goes back, says what a question was answered with, and takes another answer 
 
 it("goes on without an answer where several are asked, and none was given yet", () => {
   for (const name of ["field", "narrow"]) expect(question(recorded(`2.2.2-question-${name}.ansi`))).toMatchObject({ skip: "right" });
-  // one alone can only be closed, which ends the turn; and in a line that is being written the key moves in the words
+  // one that takes several answers has a page to hand them in, also alone
+  expect(question(recorded("2.2.2-question-ticked.ansi").replace("[✓]", "[ ]"))).toMatchObject({ skip: "right" });
+  // of one alone that takes one answer nothing leads on; and in a line that is being written the key moves in the words
   for (const name of ["question-long", "question-ticked", "question-writing", "question-back-option", "question-submit"]) expect(question(recorded(`2.2.2-${name}.ansi`))).not.toHaveProperty("skip");
 });
 

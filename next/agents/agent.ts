@@ -1,4 +1,4 @@
-import type { Answer, Commands, Detail, Entry, Limit, Page, Question, Runs } from "../protocol/v1.ts";
+import type { Answer, Commands, Detail, Entry, Limit, Page, Question, Runs, Task } from "../protocol/v1.ts";
 import type { ModelChoice } from "./models.ts";
 import type { Work } from "./work.ts";
 
@@ -248,6 +248,8 @@ export interface Records {
   pages?(record: string): Promise<Page[]>;
   /** The record of the helper that one of these tasks is: `read`, and all that reads a record, takes it too. null for a task that is none, or has none yet. */
   helper?(record: string, task: string): Promise<string | null>;
+  /** The model of its last answer and how many tokens that had to read, where `read` tells no `runs`. */
+  ran?(record: string): Promise<Pick<Task, "model" | "tokens">>;
   /** All of an entry whose `detail` is true: what a tool was given, and what it answered. */
   detail(record: string, entry: string): Promise<Detail | null>;
   /** The picture `n` of an entry that has `pictures`, which only such records tell. */

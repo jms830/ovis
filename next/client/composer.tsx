@@ -78,14 +78,19 @@ export type Back = NonNullable<Extract<Receipt, { result: "delivered" }>["back"]
 /** The question above the box, which then takes its answer: a number, or words where the question takes some. */
 interface Asked { question: Question; answered: Sent | undefined; answer: (options: string[], text: string | null) => void }
 
+/** Marks may stand within each other. */
+function unmarked(name: string): string {
+  const less = name.replace(/(\*\*|\*|`|~~|__|_)(?=\S)(.+?)\1/g, "$2").replace(/!?\[([^[\]]*)\]\([^()\s]*\)/g, "$1");
+  return less === name ? name : unmarked(less);
+}
 /** As two names are compared: as the card draws them, without the signs of Markdown and what no page draws, and without the "(Recommended)" that it shows beside one. */
-const plainly = (name: string): string => name.normalize("NFKC").replace(/(\*\*|\*|`)(?=\S)(.+?)\1/g, "$2").replace(/!?\[([^[\]]*)\]\([^()\s]*\)/g, "$1").replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/^\s*\(recommended\)\s+|\s*\(recommended\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
-/** The options that `text` names, by the whole name of one or else by their numbers, or null when it is something else. A name that several have is none. */
+const plainly = (name: string): string => unmarked(name.normalize("NFKC")).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(/^\s*\(recommended\)\s+|\s*\(recommended\)\s*$/i, "").replace(/\s+/g, " ").trim().toLowerCase();
+/** The options that `text` names, by their numbers or else by the whole name of one, or null when it is something else. A name that several have is none. */
 function numbered({ options, many }: Question, text: string): string[] | null {
-  const named = options.filter(({ label }) => plainly(label) === plainly(text));
-  if (named.length > 0) return named.length === 1 ? [named[0]!.id] : null;
   const picked = text.trim().split(/[\s,]+/).map((word) => /^\d+$/.test(word) ? options[Number(word) - 1]?.id : undefined);
-  return picked.length > 0 && picked.every((id) => id !== undefined) && (many || picked.length === 1) ? [...new Set(picked)] as string[] : null;
+  if (picked.length > 0 && picked.every((id) => id !== undefined) && (many || picked.length === 1)) return [...new Set(picked)] as string[];
+  const named = options.filter(({ label }) => plainly(label) === plainly(text));
+  return named.length === 1 ? [named[0]!.id] : null;
 }
 
 /** On a phone the end of the chat runs on under the box, `--over` deep, which lets it through like frosted glass; not with anything between them. */

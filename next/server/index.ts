@@ -603,14 +603,17 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
         try { if (await list.seen(pane, given.data.since)) host?.seen(pane); } catch { return failure(500, "failed", "Nobody could be told that it was seen"); }
         return new Response(null, { status: 204 });
       }
-      if (what === "handed") {
-        const given = TakeBack.safeParse(await request.json().catch(() => null));
-        if (!given.success) return failure(400, "invalid", "This is no task");
-        const taken = await host?.tasks?.takeBack(pane, given.data.task).catch(() => false);
-        return taken ? new Response(null, { status: 204 }) : failure(404, "not_found", `The agent of ${pane} gave away no such task`);
-      }
       if (what === "find" || what === "lines") return old(what, pane, request, until);
       const access = new AbortController(), done = until?.(() => access.abort());
+      if (what === "handed") {
+        try {
+          const given = TakeBack.safeParse(await request.json().catch(() => null));
+          if (access.signal.aborted) return refusal(revoked());
+          if (!given.success) return failure(400, "invalid", "This is no task");
+          const taken = await host?.tasks?.takeBack(pane, given.data.task).catch(() => false);
+          return taken ? new Response(null, { status: 204 }) : failure(404, "not_found", `The agent of ${pane} gave away no such task`);
+        } finally { done?.(); }
+      }
       if (what === "aside") {
         const given = AsideQuestion.safeParse(await request.json().catch(() => null));
         if (given.success) return asides.ask(pane, given.data, access, done);

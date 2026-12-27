@@ -65,11 +65,11 @@ const SIGNS: Readonly<Record<State, [LucideIcon, string]>> = {
 export function Going({ address, pane, seen, live }: { address: string; pane: Pane; seen: boolean; live: boolean }) {
   const its = encodeURIComponent(pane.id), [open, setOpen] = useState(false);
   const at = `${address}/v1/panes/${its}`, [work, again] = useWork(at, pane, useShown() && seen && live, open);
-  const { tasks, plan, pages = [], goal, spent: long, handed = [] } = work ?? { tasks: [], plan: [] }, some = tasks.length + plan.length + handed.length > 0 || goal !== undefined;
+  const { tasks, plan, pages = [], goal, spent: long } = work ?? { tasks: [], plan: [] }, handed = settings.handed && work?.handed || [], some = tasks.length + plan.length + handed.length > 0 || goal !== undefined;
   const listed = settings.artifacts && pages.length > 0, total = long && long.worked > 0 && totalOf(long);
   return <>
     {some && <Beside {...{ tasks, plan, goal, handed, at, again }} spent={long} paneAt={(id) => `${HOME}${address}/pane/${encodeURIComponent(id)}`} pane={pane} seen={seen} tight={listed} talkOf={(task) => `${HOME}${address}/pane/${its}/helper/${encodeURIComponent(task)}`} onOpen={setOpen} />}
-    {listed && <Chip label={more.pages} says={more.pagesOf(pages.length)} look={`text-dim hover:bg-hover ${some ? "@max-[17.5rem]:hidden" : ""}`} seen={seen} inside={(ref) => <Pages ref={ref} pages={pages} />}>
+    {listed && <Chip label={more.pages} says={more.pagesOf(pages.length)} look={`text-dim hover:bg-hover ${some ? "@max-[17.5rem]:hidden" : ""}`} seen={seen} inside={(ref) => <Pages ref={ref} pages={pages} total={!some && total} />}>
       <AppWindow size={14} className="flex-none" /><span><span className="@min-[28rem]:hidden">{pages.length}</span><span className="hidden @min-[28rem]:inline">{more.pagesOf(pages.length)}</span></span></Chip>}
     {total && <span className="hidden flex-none text-xs text-dim tabular-nums @min-[44rem]:inline" title={total}>{spent(long.worked)}{long.bytes !== undefined && ` · ${bytes(long.bytes)}`}</span>}
     {total && !some && <Chip label={total} says={total} look={`text-dim hover:bg-hover @min-[44rem]:hidden ${listed ? "@max-[24rem]:hidden" : ""}`} seen={seen} inside={(ref) => <div ref={ref} tabIndex={-1} className={LIST}><p className="px-2 py-2 text-sm tabular-nums">{total}</p></div>}><Clock size={14} className="flex-none" />{spent(long.worked)}</Chip>}
@@ -144,7 +144,7 @@ function All({ ref, tasks, plan, goal, handed, spent: long, at, again, paneAt, d
         <h3 className={HEAD}>{more.handed}</h3>
         <ul>{handed.map((task) => <Hand key={task.id} task={task} at={at} again={again} href={paneAt(task.pane)} close={close} />)}</ul>
       </section>}
-      {long && long.worked > 0 && <p className="mt-1 flex items-center gap-1.5 border-t border-hair px-2 pt-2 pb-1 text-xs text-dim tabular-nums"><Clock size={13} className="flex-none" />{totalOf(long)}</p>}
+      {long && long.worked > 0 && <Total>{totalOf(long)}</Total>}
     </div>
   );
 }
@@ -175,12 +175,16 @@ function Hand({ task: { id, out, agent, title, state, began, ended }, at, again,
     {out && ended === null && <button type="button" className="grid size-8.5 flex-none place-items-center rounded-md text-dim hover:bg-hover hover:text-text disabled:opacity-50 touch:size-11" disabled={busy} aria-label={`${more.takeBack}: ${title}`} title={more.takeBack} onClick={() => void takeBack()}><X size={14} /></button>}</li>;
 }
 
+/** At the foot of a list. */
+const Total = ({ children }: { children: ReactNode }) => <p className="mt-1 flex items-center gap-1.5 border-t border-hair px-2 pt-2 pb-1 text-xs text-dim tabular-nums"><Clock size={13} className="flex-none" />{children}</p>;
+
 /** Each by its title, with when it was put there last. */
-function Pages({ ref, pages }: { ref: Ref<HTMLDivElement>; pages: readonly Page[] }) {
+function Pages({ ref, pages, total }: { ref: Ref<HTMLDivElement>; pages: readonly Page[]; total: ReactNode }) {
   const now = useNow(60_000);
   return <div ref={ref} tabIndex={-1} className={LIST}>
     <h3 className={HEAD}>{more.pages}</h3>
     <ul>{pages.map(({ url, title, at }) => <li key={url}><a href={url} target="_blank" rel="noreferrer" className="flex gap-2 rounded-md px-2 py-1 hover:bg-hover touch:min-h-11">
       <AppWindow size={14} className="mt-0.75 flex-none text-dim" aria-hidden /><span className="flex min-w-0 flex-1 flex-col text-sm"><span className="wrap-anywhere">{title ?? url}</span>{at !== null && <span className="text-xs text-dim">{since(at, now)}</span>}</span><ExternalLink size={14} className="flex-none self-center text-dim" aria-hidden /></a></li>)}</ul>
+    {total && <Total>{total}</Total>}
   </div>;
 }

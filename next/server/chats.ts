@@ -247,7 +247,7 @@ export class Chats {
     const mark = await records.mark(record), kept = this.#steps.get(record);
     if (kept?.mark === mark) return kept.does;
     const { entries = [], runs } = await records.read(record) ?? {}, tool = entries.findLast((entry) => entry.type === "tool"), step = tool && (tool.summary || tool.name), used = runs?.context?.used;
-    const does = { ...step && { step }, ...runs?.model && { model: runs.model.name }, ...used !== undefined && { tokens: used } };
+    const does = { ...await records.ran?.(record), ...step && { step }, ...runs?.model && { model: runs.model.name }, ...used !== undefined && { tokens: used } };
     if (this.#steps.size > 200) this.#steps.clear();
     this.#steps.set(record, { mark, does });
     return does;

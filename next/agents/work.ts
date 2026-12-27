@@ -19,7 +19,7 @@ type Call = Extract<Told, { type: "call" }>;
 type Kind = Pick<Call, "apart" | "until"> & Pick<Task, "kind" | "model">;
 
 /** With these an agent waits for a person. */
-const ASKS = /^(?:ask(?:_?user)?(?:_?question)?|question|clarify|request_(?:user_input|permissions)|exit_?plan_?mode)$/i;
+const ASKS = /^(?:ask(?:_?user)?(?:_?question)?|question(?:naire)?|clarify|request_(?:user_input|permissions)|exit_?plan_?mode)$/i;
 /** What a tool starts, by the names the agents give theirs. */
 const KINDS = [["helper", /^(?:agent|task|subagent|spawn_agent|invoke_subagent)$/i], ["monitor", /^monitor$/i], ["workflow", /^workflow$/i], ["command", /bash|shell|exec|command|terminal/i]] as const;
 const kindOf = (tool: string): Pick<Task, "kind"> => { const kind = KINDS.find(([, names]) => names.test(tool))?.[0]; return kind ? { kind } : {}; };
@@ -99,6 +99,7 @@ export class Work {
   #clock(item: Told): void {
     const begins = beginsTurn(item) && (!this.steers || this.#over);
     const rests = (): void => { this.#worked = this.worked; this.#at = null; };
+    if (item.type === "over" && item.at && this.#at && !this.#at.asks) this.#at.to = Math.max(this.#at.to, item.at);
     if (begins || item.type === "over") rests();
     if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
     if (this.#at?.asks && item.at > this.#at.to) rests();

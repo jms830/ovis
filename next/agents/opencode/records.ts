@@ -50,7 +50,7 @@ function tell(line: Json): Told[] {
         ...content.flatMap(({ id, name, state }): Told[] => state?.status === "completed" ? [{ type: "answer", call: id, ok: !state.metadata?.exit, text: outputOf(state), background: startedBy(state), ...name === "write" && outputOf(state).startsWith("Created file ") && { edits: "added" as const } }]
           : state?.status === "error" ? [{ type: "answer", call: id, ok: false, text: state.error?.message ?? "" }] : []),
         ...line["error"]?.type === "aborted" ? note("Interrupted", { of: "stop" }) : note(line["error"]?.message).map((told) => ({ ...told, failed: true as const })),
-        ...line["time"]?.completed && line["finish"] !== "tool-calls" ? [{ type: "over" as const }] : [],
+        ...line["time"]?.completed && line["finish"] !== "tool-calls" ? [{ type: "over" as const, at: line["time"].completed }] : [],
       ];
     }
     // a command of the person's own, behind `!`
@@ -102,7 +102,7 @@ function firstRows(store: Database, id: string, undone: string | undefined, fold
   return (from, to, most) => store.query<Row, [string, number, number, number, number, number]>(`${ROW} AND m.time_created >= ? AND m.time_created <= ? AND seq >= ? AND seq < ? ORDER BY m.time_created DESC, m.id DESC LIMIT ?`)
     .all(id, Math.floor(from / TIES), Math.min(to, end, Number.MAX_SAFE_INTEGER) / TIES, from, Math.min(to, end, Number.MAX_SAFE_INTEGER), most).reverse().map(({ id: message, seq, data }) => {
       const parts = store.query<{ data: string }, [string]>("SELECT data FROM part WHERE message_id = ? ORDER BY time_created, id").all(message).map((part) => JSON.parse(part.data) as Json);
-      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder, ...parts.length === 0 && { bare: true } } };
+      return { at: seq, end: seq + 1, value: { ...asSecond(JSON.parse(data) as Json, parts), folder, ...!parts.some((part) => part["type"] === "text" && !part["synthetic"]) && { bare: true } } };
     });
 }
 
@@ -178,6 +178,10 @@ export const records: Records = {
     using store = new Database(path, { readonly: true });
     return Promise.resolve(store.query(`SELECT 1 FROM ${sessionsIn(store)} WHERE id = ? AND parent_id = ?`).get(task, record.slice(cut + 1)) ? `${path}#${task}` : null);
   },
+  ran: (record) => Promise.resolve(conversation(record, (rows) => {
+    const last = rows(0, Infinity, 20).findLast(({ value }) => value["type"] === "assistant" && value["tokens"])?.value, model = last?.["model"]?.id ?? last?.["modelID"], { input = 0, cache }: Json = last?.["tokens"] ?? {}, tokens = input + (cache?.read ?? 0) + (cache?.write ?? 0);
+    return { ...typeof model === "string" && { model }, ...tokens > 0 && { tokens } };
+  })),
   detail: (record, entry) => Promise.resolve(conversation(record, (rows) => {
     const [at, index] = entry.split(".").map(Number) as [number, number];
     const told = rows(at, at + 1, 1).flatMap(({ value }) => tell(value)), call = told[index];

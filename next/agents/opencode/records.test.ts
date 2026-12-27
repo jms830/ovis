@@ -141,18 +141,21 @@ it("reads a conversation of OpenCode 1, whose messages have their words in rows 
   expect(first.entries).toMatchObject([{ type: "user", text: "build it" }, { type: "text", text: "I build it" }, { type: "tool", summary: "make", ok: null }]);
   const marks = [await records.mark(record)];
   old.run("UPDATE part SET data = ? WHERE id = 'prt_5'", [JSON.stringify(tool("completed", { output: "built" }))]);
-  old.run("UPDATE message SET data = ? WHERE id = 'msg_2'", [JSON.stringify({ role: "assistant", time: { created: 1_000, completed: 1_500 }, finish: "stop" })]);
+  old.run("UPDATE message SET data = ? WHERE id = 'msg_2'", [JSON.stringify({ role: "assistant", modelID: "big-pickle", tokens: { input: 200, output: 50, cache: { read: 1_000, write: 0 } }, time: { created: 1_000, completed: 1_500 }, finish: "stop" })]);
   marks.push(await records.mark(record));
   expect(new Set(marks).size).toBe(2);
   const next = (await records.read(record, { after: first.after }))!;
   expect(next.entries).toMatchObject([{ text: "I build it" }, { id: first.entries[2]!.id, ok: true }]);
   expect(await records.detail(record, first.entries[2]!.id)).toEqual({ given: { command: "make" }, answer: "built" });
   expect(await records.first!(record)).toBe("build it");
+  // its last answer began with the turn, and took half a second
+  expect((await records.work!(record, true)).worked).toBe(500);
+  expect(await records.ran!(record)).toEqual({ model: "big-pickle", tokens: 1_200 });
   // its words come a moment after it
-  says("msg_3", 2_000, { role: "user" });
+  says("msg_3", 2_000, { role: "user" }, { type: "text", text: "<file>", synthetic: true });
   const bare = (await records.read(record, { after: next.after }))!;
   expect(bare.entries).toEqual([]);
-  old.run("INSERT INTO part VALUES ('prt_9', 'msg_3', 2000, ?)", [JSON.stringify({ type: "text", text: "wrong" })]);
+  old.run("INSERT INTO part VALUES ('prt_99', 'msg_3', 2000, ?)", [JSON.stringify({ type: "text", text: "wrong" })]);
   expect((await records.read(record, { after: bare.after }))!.entries).toMatchObject([{ text: "wrong" }]);
   old.run("UPDATE session SET revert = ?", [JSON.stringify({ messageID: "msg_3" })]);
   expect((await records.read(record))!.entries).toHaveLength(3);
