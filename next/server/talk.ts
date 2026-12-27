@@ -401,9 +401,11 @@ export class Talk {
       const ready = (now: Look | null): boolean => now !== null && now.agent === agent && !now.question && !now.early && stands(now);
       if (!(await this.#see(pane, ready, 1)).seen) return { result: "unclear", place, ...held !== undefined && { noEnter: true } };
       // What was already on screen can be pushed out by an identical paste. A quick reply can also leave the mark unchanged.
-      const confirm = into && !command && old.some((count) => count > 1) ? await this.chats.confirmation(pane, into, words).catch(() => undefined) : undefined;
+      const prior = this.#said.get(pane)?.items.map(({ text }) => text) ?? [];
+      const confirm = into && !command && old.some((count) => count > 1) ? await this.chats.confirmation(pane, into, words, prior).catch(() => undefined) : undefined;
       // with words in the line nobody goes to another conversation, so one that came up while they went in shows by now. A dialog may too
-      if ((into && !ready(await this.questions.look(pane))) || await hasLeft(words)) return { result: "unclear", ...held !== undefined && { noEnter: true } };
+      if (into && !ready(await this.questions.look(pane))) return { result: "unclear", ...held !== undefined && { noEnter: true } };
+      if (await hasLeft(words)) return { result: "unclear" };
       await this.#press(pane, state.status === "working" && agent?.queueKey || "enter", access);
 
       let empty = 0;
