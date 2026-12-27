@@ -94,7 +94,9 @@ try {
       await newest.waitFor();
       await newest.tap();
       await newest.waitFor({ state: "detached" });
-      await waitUntil(async () => (await paneRead({ paneId: pane, source: "visible", format: "text" })).text === before, "a swipe types nothing into PowerShell");
+      await waitUntil(async () => (await paneRead({ paneId: pane, source: "visible", format: "text" })).text === before, "PowerShell's screen is as it was before the swipe");
+      // what a swipe had typed would be echoed a moment later
+      for (const until = Date.now() + 1_500; Date.now() < until; await Bun.sleep(150)) assert.equal((await paneRead({ paneId: pane, source: "visible", format: "text" })).text, before, "a swipe types nothing into PowerShell");
       console.log("PASS a finger reads PowerShell's history and types nothing");
 
       // PSReadLine itself fails at the first key on a long prompt that was drawn for another width: it gets a short one first

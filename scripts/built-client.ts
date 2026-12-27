@@ -20,6 +20,14 @@ export function completeClient(dist: string): boolean {
     && [...named, "sw.js", "manifest.webmanifest"].every((file) => isFile(join(dist, file)));
 }
 
+/** Whether it holds the new screens in its next/, with every bundle their page names. */
+export function hasNewScreens(dist: string): boolean {
+  let page: string;
+  try { page = readFileSync(join(dist, "next", "index.html"), "utf8"); } catch { return false; }
+  const named = [...page.matchAll(/(?:src|href)="\/(next\/assets\/[^"?#]+)/g)].map((match) => match[1]!);
+  return named.length > 0 && named.every((file) => isFile(join(dist, file)));
+}
+
 async function tee(stream: ReadableStream<Uint8Array>, to: NodeJS.WriteStream): Promise<string> {
   let text = "";
   const decoder = new TextDecoder();
@@ -164,7 +172,7 @@ export function ensureNewClient(what: string): Promise<string> {
 
 async function withNewScreens(what: string): Promise<string> {
   const earlier = await ensureBuiltClient(what);
-  if (isFile(join(earlier, "next", "index.html"))) return earlier;
+  if (hasNewScreens(earlier)) return earlier;
   const folder = mkdtempSync(join(tmpdir(), "ovis-both-clients-")), dist = join(folder, "dist");
   own(folder);
   cpSync(earlier, dist, { recursive: true });

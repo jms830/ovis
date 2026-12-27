@@ -269,9 +269,9 @@ async function fillCase(composer: ReturnType<typeof composerOf>, item: SendCase)
   await until(async () => (await composer.box.inputValue()) === item.text, "the pasted text stands in the box", 5_000);
 }
 
-/** A message that is only the file its paste became: its path, whose content is what was pasted. */
+/** A message that is only the file its paste became: its path as the agent has it, whose content is what was pasted. With anything beside it, it is the message itself. */
 function fileText(message: string): string {
-  const path = /(\/\S+\.txt)\b/u.exec(message)?.[1];
+  const path = /^@?(["']?)(\/\S+\.txt)\1\s*$/u.exec(message)?.[2];
   return path === undefined ? message : readFileSync(path, "utf8");
 }
 
