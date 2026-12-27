@@ -8,6 +8,7 @@ import { standing } from "./placing.ts";
 import { oldName, oldPane, recall, remember } from "./remember.ts";
 import { fits, runOf } from "./run.ts";
 import { onHidden, saved, settings, touch } from "./settings.ts";
+import { together } from "./together.ts";
 import { HOME, isElsewhere, isReached, type Reached, reached, SERVED } from "./way.ts";
 import { t } from "./words.ts";
 import { lastOf, viewed } from "./workspaces.ts";
@@ -76,8 +77,9 @@ export class Pcs {
   #tell = (): void => {
     this.#views = null;
     this.#keeping ??= setTimeout(this.keepNow, KEEP_EVERY_MS);
-    for (const changed of this.#changed) changed();
+    this.#told();
   };
+  #told = together(() => { for (const changed of this.#changed) changed(); });
 
   /**
    * One that this device reaches by itself may stand behind another too: an address there opens it as well. The list shows
