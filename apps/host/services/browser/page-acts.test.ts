@@ -22,7 +22,7 @@ it("leaves one that a person has cut short as it was then", () => {
   act.ends("stopped");
   act.knows({ chars: 5 });
   act.ends("failed", "covered");
-  expect(all.all).toEqual([{ n: 1, kind: "type", at: 0, ends: "stopped" }]);
+  expect(all.all).toEqual([{ n: 1, kind: "type", at: 0, ends: "stopped", secret: true }]);
 });
 
 it("keeps the newest hundred", () => {
@@ -36,11 +36,34 @@ it("tells nobody how many letters come one by one", () => {
   letter();
   const before = told();
   for (let n = 0; n < 7; n++) letter();
-  all.did("type", {});
+  all.did("type", { secret: true, chars: 9 });
+  for (let n = 0; n < 3; n++) all.did("press", { secret: true, name: "Backspace" });
   expect([all.all.length, told()]).toEqual([1, before]);
   all.did("click", {});
   letter();
   expect(all.all.map(({ kind }) => kind)).toEqual(["type", "click", "type"]);
+});
+
+it("tells of a secret field where it is and no more, whatever is known of the act, and whenever that it is one", () => {
+  const { all } = acts(), box = { x: .1, y: .2, width: .3, height: .1 }, bare = { kind: "type", at: 0, box, front: "page", document: "d1", ends: "done", secret: true } as const;
+  const more = { box, front: "page", document: "d1", name: "Password", chars: 7, across: 1, down: 2, seen: [box] };
+  all.did("type", { ...more, secret: true });
+  const late = all.begins("type");
+  late.knows({ ...more, document: "d2" });
+  late.knows({ secret: true });
+  late.knows({ name: "Password", chars: 7, secret: undefined });
+  late.ends("done");
+  expect(all.all).toEqual([{ ...bare, n: 1 }, { ...bare, n: 2, document: "d2" }]);
+});
+
+it("takes a field for a secret one until it is known which that is", () => {
+  const { all } = acts(), one = all.begins("type");
+  one.ends("done");
+  expect([one.secret, all.all]).toEqual([true, []]);
+  one.knows({ name: "City", chars: 5 });
+  expect([one.secret, all.all]).toEqual([false, [{ n: 1, kind: "type", at: 0, name: "City", chars: 5, ends: "done" }]]);
+  all.begins("press").ends("failed", "dialog");
+  expect(all.all.at(-1)).toEqual({ n: 2, kind: "press", at: 0, secret: true, ends: "failed", why: "dialog" });
 });
 
 it("takes a wheel that goes on for one act", () => {

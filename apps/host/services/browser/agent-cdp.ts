@@ -168,7 +168,7 @@ const dragsFiles = (params: Record<string, unknown>): boolean => {
 /** What the control is told by the connection (browser-control.ts). */
 export interface AgentGate {
   /** what the agent did, as the panel says it (ControlAction) */
-  did(kind: ActKind, extra?: { target?: string; chars?: number }, facts?: ActFacts): void;
+  did(kind: ActKind, extra?: { target?: string }, facts?: ActFacts): void;
 }
 
 /** The connection's socket. */
@@ -574,18 +574,18 @@ export class AgentCdp {
     this.emit({ method, params: scrubbed(method, params), sessionId });
   }
 
-  /** What the agent did, for the panel: typed text is never repeated, only its length (ControlAction). */
+  /** What the agent did, for the panel: neither what was typed nor how long that is. */
   private note(method: string, params: Record<string, unknown>, on: PageWindow): void {
     const { type, url, text, key, x, y, deltaX, deltaY } = params, { width, height } = on.size(), number = (value: unknown): number => typeof value === "number" ? value : 0;
-    const where = { front: on.targetId, document: on.document() }, /** Nobody asks a tool's page which field that is. */ typed = { ...where, secret: true as const };
+    const where = { front: on.targetId, document: on.document() }, /** Nobody asks a tool's page which field that is, so it counts as a secret one. */ typed = { ...where, secret: true as const };
     if (method === "Page.navigate" && typeof url === "string") this.gate.did("navigate", { target: url }, { ...where, ...siteOf(url) });
     else if (method === "Page.reload") this.gate.did("navigate", {}, { ...where, ...siteOf(on.url()) });
     else if (method === "Input.dispatchMouseEvent" && type === "mousePressed") this.gate.did("click", {}, { ...where, box: { x: number(x) / width, y: number(y) / height, width: 0, height: 0 } });
     else if (method === "Input.dispatchMouseEvent" && type === "mouseWheel") this.gate.did("scroll", {}, { ...where, across: number(deltaX), down: number(deltaY) });
-    else if (method === "Input.insertText" && typeof text === "string") this.gate.did("type", { chars: text.length }, typed);
+    else if ((method === "Input.insertText" || method === "Input.imeSetComposition") && typeof text === "string") this.gate.did("type", {}, typed);
     else if (method === "Input.dispatchKeyEvent" && (type === "keyDown" || type === "rawKeyDown")) {
-      if (typeof key === "string" && (NAMED_KEYS as readonly string[]).includes(key)) this.gate.did("press", { target: key }, { ...where, name: key });
-      else this.gate.did("type", { chars: 1 }, typed);
+      if (typeof key === "string" && (NAMED_KEYS as readonly string[]).includes(key)) this.gate.did("press", { target: key }, { ...typed, name: key });
+      else this.gate.did("type", {}, typed);
     }
   }
 

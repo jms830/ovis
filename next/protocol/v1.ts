@@ -515,8 +515,8 @@ export type BrowserQuery = z.input<typeof BrowserQuery>;
  *           top, and without a size where only a point is known. `moved`: the page was scrolled to bring it into view, so that the
  *           picture before is of another place. `seen`: a few boxes of what an agent has before it that reads the whole page.
  *           `name`: the element's own, the key's, or the site that it goes to. `chars`: so many letters are typed. What they are
- *           is never told, and of a `secret` field, as for a password, a code or a card, or one that cannot be asked, not how
- *           many either. `front` and `document`: what the boxes are of, by the names that `page` has for these. `at`: by the
+ *           is never told, and of a `secret` field, as for a password, a code or a card, or one that cannot be asked, neither how
+ *           many nor its name: only where it is. `front` and `document`: what the boxes are of, by the names that `page` has for these. `at`: by the
  *           clock of the PC. It is told whoever `uses` the page alone, and nothing of what a person does there is one
  *   acts    those of the page so far, the newest hundred, to whoever comes later or to whom another page is shown. They are
  *           gone with the page
