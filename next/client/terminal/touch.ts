@@ -261,9 +261,13 @@ export function attachTouch(box: HTMLElement, view: TerminalView, does: TouchDoe
 
   const over = new AbortController(), { signal } = over;
   for (const [type, listener] of [["touchstart", start], ["touchmove", moved], ["touchend", lifted], ["touchcancel", lifted]] as const) box.addEventListener(type, listener, { passive: false, signal });
-  // the browser moves a tap to the nearest thing one can type in, which stands on the cursor: for a finger it is not there (terminal.css), and that before it comes down. The menu of a mouse needs it
-  box.toggleAttribute("data-finger", true);
-  box.addEventListener("pointerdown", ({ pointerType }) => { box.toggleAttribute("data-finger", pointerType !== "mouse"); }, { capture: true, signal });
+  // the browser moves a tap to the nearest thing one can type in, which stands on the cursor: for a finger it is not there (terminal.css), and that before it comes down. Only a mouse needs it, to paste there: until its menu has opened, or its middle button has pasted
+  const forFinger = (is = true): void => void box.toggleAttribute("data-finger", is);
+  forFinger();
+  box.addEventListener("pointerdown", ({ pointerType, button, ctrlKey }) => forFinger(pointerType !== "mouse" || (button === 0 && !ctrlKey)), { capture: true, signal });
+  // the menu of a pane (asked.tsx) lets nothing below the window hear of it
+  window.addEventListener("contextmenu", () => void setTimeout(forFinger), { capture: true, signal });
+  window.addEventListener("auxclick", ({ button }) => { if (button === 1) setTimeout(forFinger); }, { capture: true, signal });
   // one beside the box ends what one in it does
   document.addEventListener("touchstart", ({ target }) => { if (!isOurs(target)) cancel(); }, { capture: true, passive: true, signal });
   document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });
