@@ -15,7 +15,7 @@
  */
 import { CONTROL_VIEWPORT, type ControlFrame, type PageDialog, type PageFile } from "../../../../packages/protocol/browser-control.ts";
 import { AGENT_CALL_WAIT_MS, CALL_WAIT_MS, type Cdp, type CdpEvent, type CdpReply, inTime } from "./chrome-cdp.ts";
-import { DialogOpen, dialogOf, Dialogs } from "./page-dialogs.ts";
+import { DialogOpen, Dialogs, WindowDialogs } from "./page-dialogs.ts";
 import type { Downloads, Saves } from "./page-downloads.ts";
 import { openField, type OpenField } from "./page-fields.ts";
 import { PageFiles } from "./page-files.ts";
@@ -289,6 +289,7 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
   const call = (method: string, params?: Record<string, unknown>, waitMs?: number): Promise<Record<string, unknown>> => chrome.call(method, params, sessionId, waitMs);
   /** a call whose answer nobody waits for */
   const ask = (method: string, params?: Record<string, unknown>): void => { void call(method, params).catch(() => undefined); };
+  const questions = new WindowDialogs(dialogs, targetId, call, (method, listener) => cdp.on(method, listener, sessionId));
   let front = true;
   const changed = (): void => { if (front) onChange?.(); };
   /** what the page was asked and has not answered yet: Chrome says nothing of some that is under way as another page comes, or as this one is closed, nor while a `dialog` is open */
@@ -362,10 +363,10 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
   let document = "";
   let loading = false;
   let past: { currentIndex: number; entries: readonly { id: number; url: string }[] } = { currentIndex: 0, entries: [] };
-  const beside = (step: -1 | 1): number | undefined => {
+  const beside = (step: -1 | 1): { id: number; url: string } | undefined => {
     const entry = past.entries[past.currentIndex + step];
     // the empty page that the tab began on is none to go back to
-    return entry === undefined || (step < 0 && past.currentIndex === 1 && entry.url === "about:blank") ? undefined : entry.id;
+    return step < 0 && past.currentIndex === 1 && entry?.url === "about:blank" ? undefined : entry;
   };
   const way = () => ({ loading, back: beside(-1) !== undefined, forward: beside(1) !== undefined });
   const look = async (): Promise<void> => {
@@ -424,12 +425,7 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
       // one that Chrome had kept is there as it was, and nothing more is told of it
       if (type === "BackForwardCacheRestore") paints();
     }, sessionId),
-    cdp.on("Page.javascriptDialogOpening", (params) => {
-      const dialog = dialogOf(params);
-      // Of what the page wrote into the field of a prompt only so much is told. All of it goes back where nobody changed it; Chrome would give nothing
-      dialogs.opens(targetId, dialog, (accept, text = dialog.value) => call("Page.handleJavaScriptDialog", { accept, ...(text !== undefined && { promptText: text === dialog.value ? params["defaultPrompt"] : text }) }, Infinity));
-    }, sessionId),
-    cdp.on("Page.javascriptDialogClosed", () => dialogs.closes(targetId), sessionId),
+    ...questions.offs,
     cdp.on("Page.frameStartedLoading", loads(true), sessionId), cdp.on("Page.frameStoppedLoading", loads(false), sessionId),
     cdp.on("Page.navigatedWithinDocument", ({ frameId }) => { if (frameId === targetId) soon(); }, sessionId),
     cdp.on("Page.frameRequestedNavigation", ({ disposition }) => { if (disposition === "newTab" || disposition === "newWindow") onAsk(); }, sessionId),
@@ -553,8 +549,8 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
         answer({ result: {} });
         return () => undefined;
       }
-      const answers = method === "Page.handleJavaScriptDialog";
-      if (!answers && (method !== "Page.captureScreenshot" || !tools.has(session))) return cdp.forward(method, inDots(method, params, dots()), session, answer);
+      const answers = method === "Page.handleJavaScriptDialog", left = /^Page\.(?:navigate|reload)/.test(method) && (params["frameId"] ?? targetId) === targetId ? questions.leaves(url, String(params["url"] ?? url)) : undefined;
+      if (!answers && !left && (method !== "Page.captureScreenshot" || !tools.has(session))) return cdp.forward(method, inDots(method, params, dots()), session, answer);
       // heard to its end though nobody waits for it any more
       let waits = true;
       const hear = (reply: CdpReply): void => { if (waits) answer(reply); };
@@ -563,6 +559,8 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
         if (over) cdp.forward(method, params, session, (reply) => { over("result" in reply); hear(reply); }, Infinity);
         // in Chrome's own words
         else hear({ error: { code: -32602, message: "No dialog is showing" } });
+      } else if (left) {
+        void left.then(() => { cdp.forward(method, params, session, hear); });
       // one on the tool's own session leaves the page no size but Chrome's own, one on this server's leaves it the window's
       } else if (wanted === OWN_VIEW) cdp.forward(method, params, session, (reply) => {
         hear(reply);
@@ -651,7 +649,7 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
     ends() {
       for (const off of offs) off();
       for (const over of under) over(false);
-      dialogs.closes(targetId);
+      questions.ends();
       gone.abort(new Error("the window closed"));
       const over = shut(cdp, came);
       cdp.leave(sessionId);
@@ -664,10 +662,12 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
     },
     async go(to) {
       onAct();
+      const entry = typeof to === "object" || to === "reload" ? undefined : beside(to === "back" ? -1 : 1);
+      const left = questions.leaves(url, typeof to === "object" ? to.url : entry?.url ?? url);
+      if (left) await left;
       if (typeof to === "object") return does("Page.navigate", { url: to.url });
       if (to === "reload") return does("Page.reload");
-      const entryId = beside(to === "back" ? -1 : 1);
-      if (entryId !== undefined) await does("Page.navigateToHistoryEntry", { entryId });
+      if (entry) await does("Page.navigateToHistoryEntry", { entryId: entry.id });
     },
     look,
     async navigate(to, given) {
