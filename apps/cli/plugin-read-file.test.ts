@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createNext } from "../../next/server/index.ts";
 import type { Runtime } from "../../next/server/runtime.ts";
 import { MOST_AT_ONCE } from "../../next/protocol/read-file.ts";
-import { isHeldBy } from "./plugin-read-file.ts";
+import { heldBy } from "./plugin-read-file.ts";
 
 /** Another machine: its person's folder, the `ovis` command there, and the Ovis that runs there. */
 const root = realpathSync(mkdtempSync(join(tmpdir(), "read-file-"))), shop = join(root, "shop"), records = join(root, "records");
@@ -67,11 +67,13 @@ it.skipIf(process.platform === "win32")("brings a file that is longer than one a
   expect(await (await get({ path: "page.html", page: "" })).text()).toBe(`<img src="data:image/png;base64,${bytes.toString("base64")}">`);
 }, 60_000);
 
-it("takes no server for this person's that somebody else has on the port, alone or beside it", () => {
-  const row = (local: string, state: string, uid: number): string => `   0: ${local} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000  ${uid}        0 1234 1 0 100 0 0 10 0`;
-  const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode", mine = row("0100007F:1C95", "0A", 1000);
-  const held = (...rows: string[]): boolean => isHeldBy(1000, 7317, [head, ...rows].join("\n"));
-  expect([held(mine), held(mine, row("00000000:1C95", "0A", 1001)), held(row("0100007F:1C95", "0A", 1001)), held(row("0100007F:1C95", "01", 1000)), held(row("0100007F:1C96", "0A", 1000))]).toEqual([true, false, false, false, false]);
+it("knows whose the other end of its own connection is, and not of another one to that port", () => {
+  const row = (local: string, remote: string, state: string, uid: number, inode = 1234): string => `   0: 0100007F:${local} 0100007F:${remote} ${state} 00000000:00000000 00:00000000 00000000  ${uid}        0 ${inode} 1 0 100 0 0 10 0`;
+  const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode", listens = row("1C95", "0000", "0A", 1000), mine = row("9C40", "1C95", "01", 1000);
+  const held = (...rows: string[]): number | null => heldBy(0x1c95, 0x9c40, [head, listens, mine, ...rows].join("\n"));
+  expect([held(row("1C95", "9C40", "01", 1001)), held(row("1C95", "9C40", "01", 1000)), held(row("1C95", "9C40", "03", 1001, 0))]).toEqual([1001, 1000, 1001]);
+  // nobody has taken it yet, or it is not there; or two are, of which one may be a stranger's
+  expect([held(row("1C95", "9C40", "01", 0, 0)), held(), held(row("1C95", "9C41", "01", 1000)), held(row("1C95", "9C40", "01", 1000), row("1C95", "9C40", "01", 1001))]).toEqual([null, null, null, null]);
 });
 
 it.skipIf(process.platform === "win32")("comes in with the token of the Ovis there, and says when none runs", async () => {
