@@ -1583,7 +1583,92 @@ export const WAYS: Ways = {
     equal(pc.typed.length, 1);
   } },
 
+  "a draft that two windows show goes to the agent once, though Send is pressed in both, and what one of them wrote on goes as well": { async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    await open();
+    await see(box(page));
+    const { other, sends, both, andThen } = await besideIt(page, pc);
+    await both("Only once");
+    await sends(page);
+    await until(() => pc.typed.length > 0);
+    equal(await box(other).inputValue(), "Only once");
+    await sends(other);
+    await andThen("Behind it");
+    deepEqual(pc.typed, ["pay gets Only once", "pay gets Behind it"]);
+    // the same words once more are another message
+    await other.reload();
+    await both("Only once");
+    await sends(page);
+    await until(() => pc.typed.length === 3);
+    // what this one wrote meanwhile is its own, also where it is as long
+    await box(other).fill("Only twic");
+    await sends(other);
+    await until(() => pc.typed.length === 4);
+    deepEqual(pc.typed.slice(2), ["pay gets Only once", "pay gets Only twic"]);
+    // a comment alone, and one more that only the other one has
+    const says = async (on: Page, ids: string[]): Promise<void> => {
+      const all = JSON.stringify(ids.map((id) => ({ id, quote: "A passage", comment: `Says ${id}` })));
+      await on.evaluate(`localStorage.setItem("ovis:reply-comments:pay", ${JSON.stringify(all)}); dispatchEvent(new StorageEvent("storage", { key: "ovis:reply-comments:pay" }))`);
+      await see(on.getByRole("button", { name: new RegExp(`^${ids.length} comments? `) }));
+    };
+    await other.reload();
+    await says(page, ["one"]);
+    await sends(page);
+    await until(() => pc.typed.length === 5);
+    // as if this one had not heard yet that it is gone
+    await says(other, ["one"]);
+    await sends(other);
+    await andThen("After the comment");
+    deepEqual(pc.typed.slice(4), ["pay gets > A passage\nSays one", "pay gets After the comment"]);
+    await says(other, ["one", "two"]);
+    await sends(other);
+    await until(() => pc.typed.length === 7);
+    equal(pc.typed[6], "pay gets > A passage\nSays one\n\n> A passage\nSays two");
+  } },
+
+  "a quick reply of the words that stand in the box goes each time it is pressed, and so do those in the box": { async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.change("pay", { status: "idle" });
+    await page.addInitScript(`localStorage["ovis:settings"] = JSON.stringify({ showQuickReplies: true, quickReplies: ["continue"] })`);
+    await open();
+    const reply = page.getByRole("button", { name: "continue", exact: true });
+    await box(page).fill("continue");
+    for (const times of [1, 2]) {
+      await reply.tap();
+      await until(() => pc.typed.length === times);
+      // what comes sooner than a second is one double tap
+      await page.evaluate("{ const now = Date.now; Date.now = () => now() + 2_000; }");
+    }
+    equal(await box(page).inputValue(), "continue");
+    await page.getByRole("button", { name: "Send", exact: true }).tap();
+    await until(() => pc.typed.length === 3);
+    deepEqual(pc.typed, ["pay gets continue", "pay gets continue", "pay gets continue"]);
+  } },
+
   // a private window of WebKit, as in these ways, keeps no file for another one
+  "a draft with a file that two windows show goes to the agent once, though Send is pressed in both": { on: "chromium", async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    await open();
+    await see(box(page));
+    const { other, sends, both, andThen } = await besideIt(page, pc);
+    await page.locator("input[type=file]").setInputFiles({ name: "report.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(100) });
+    await both("Read this", 1);
+    await sends(page);
+    await until(() => pc.typed.length === 1);
+    await sends(other);
+    await andThen("The last one");
+    deepEqual(pc.typed, ["pay gets Read this /shop/.ovis/report.pdf", "pay gets The last one"]);
+    // of a file alone it hears first that its mark is gone, and only then that the file is
+    await other.reload();
+    await page.locator("input[type=file]").setInputFiles({ name: "alone.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(100) });
+    await both("", 1, "message");
+    await sends(page);
+    await until(() => pc.typed.length === 3);
+    await sends(other);
+    await andThen("Behind the file");
+    deepEqual(pc.typed.slice(2), ["pay gets  /shop/.ovis/alone.pdf", "pay gets Behind the file"]);
+  } },
+
   "with two windows open a file goes over the line once, and where the one that sends it is closed the other goes on": { on: "chromium", async walk({ page, pc, open }) {
     pc.gone("question:q1");
     await open();
@@ -5784,6 +5869,96 @@ export const WAYS: Ways = {
     // the short name is only its look: what is copied is the address
     await see(page.locator("p", { hasText: `${github}에서 봅니다.` }));
     ok(!(await page.getByRole("link", { name: "기록" }).getAttribute("href"))!.includes("/web/"));
+  } },
+
+  "a link has the sign of its site from the app alone, and is told from other words without its colour": { async walk({ page, pc, open }) {
+    const asked: string[] = [], look = (link: Locator, name: "textDecorationLine"): Promise<string> => link.evaluate((one, name) => getComputedStyle(one)[name], name);
+    page.on("request", (request) => { asked.push(new URL(request.url()).hostname); });
+    pc.another("count", talk({ type: "user", text: "Where?" }, { type: "text", text: "[code](https://github.com/ovis-sh/ovis), [people](https://ko.wikipedia.org/wiki/A), [other](https://github.com.example.net/a), [shop](https://shop.example/a) and [help](mailto:help@shop.example)." }));
+    await open("/next/pane/count");
+    const link = (name: string): Locator => page.getByRole("log").getByRole("link", { name, exact: true });
+    await see(link("help"));
+    await until(async () => await page.locator(".site svg").count() === 2);
+    deepEqual(await Promise.all(["code", "people", "other", "shop", "help"].map(async (name) => [await link(name).locator(".site svg").count(), await link(name).locator("svg.lucide").count(), await look(link(name), "textDecorationLine")])),
+      [[1, 0, "none"], [1, 0, "none"], [0, 1, "none"], [0, 1, "none"], [0, 0, "underline"]]);
+    await link("code").focus();
+    await page.keyboard.press("Tab");
+    equal(await look(link("people"), "textDecorationLine"), "underline");
+    deepEqual([...new Set(asked)], [new URL(page.url()).hostname]);
+  } },
+
+  "a footnote is a number that leads to its source and back, also while the answer comes in, and is copied as it was written": { async walk({ page, pc, open }) {
+    const said = `It grew by a third.[^1] And again.[^b]\n\n${"More of it.\n\n".repeat(40)}[^1]: From [the office](https://office.example/a).\n[^b]: https://b.example/x`;
+    pc.another("count", talk({ type: "user", text: "Why?" }, { type: "text", text: said }));
+    await open("/next/pane/count");
+    const log = page.getByRole("log"), first = log.getByLabel("Footnote 1", { exact: true }), note = log.locator(".footnote").first();
+    await see(note);
+    // nothing of its own lies under its words
+    equal(await note.evaluate((one) => getComputedStyle(one).backgroundColor), "rgba(0, 0, 0, 0)");
+    await log.getByLabel("Back to footnote 1 in the text").tap();
+    await until(() => inView(first));
+    await first.press("Enter");
+    await until(() => inView(note));
+    equal(await note.evaluate((one) => one === document.activeElement), true);
+    equal(await log.getByRole("link", { name: "https://b.example/x" }).getAttribute("href"), "https://b.example/x");
+    const taken = await page.evaluate(`{ const all = getSelection(), out = []; for (const one of [document.querySelector(".footnote-ref").closest("p"), document.querySelector(".footnote")]) { all.selectAllChildren(one); out.push(all.toString().trim()); } all.removeAllRanges(); out; }`);
+    deepEqual(taken, ["It grew by a third.[^1] And again.[^b]", "[^1]: From the office."]);
+    // one in code is none, and changes no address; and behind a list with code in it the notes go on
+    const kept = "https://c.example/z[^2]", cut = "https://c.example/y";
+    pc.another("count", talk({ type: "text", text: `${kept} and ${cut}[^1]\n\n- ~~~js\n  [^2]: code\n  ~~~\n\n[^1]: real` }));
+    await see(log.getByRole("link", { name: kept, exact: true }));
+    await see(log.getByRole("link", { name: cut, exact: true }));
+    await see(first);
+    pc.gone("question:q1");
+    pc.change("pay", { status: "working" });
+    await open("/next/pane/pay");
+    await see(page.getByText("원인은 재시도였습니다."));
+    // what somebody reads by the time the notes come stays where it is
+    const grown = `${"It grew by a third, as they say.[^source-1] ".repeat(30)}\n\nRead on.\n\nThe end, see https://b.example/y[^source-1]\n\n`, reads = log.getByText("Read on.", { exact: true });
+    const below = (): Promise<number> => reads.evaluate((one) => one.getBoundingClientRect().top - one.closest(".says")!.getBoundingClientRect().top);
+    pc.writes("pay", grown);
+    await reads.waitFor({ state: "attached" });
+    const stood = await below();
+    equal(await first.count(), 0);
+    pc.writes("pay", `${grown}[^source-1]: The office\n\n`);
+    await until(async () => await first.count() === 31);
+    equal(await below(), stood);
+  } },
+
+  "where a link leads is told while a mouse rests on it or the keyboard is at it, and Escape there stops no agent": { size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.change("pay", { status: "working" });
+    pc.another("pay", talk({ type: "user", text: "Where?" }, { type: "text", text: "See [the guide](https://shop.example/guide?a=1), https://github.com/ovis-sh/ovis/pull/7, [what comes next](docs/plan.md), src/shop/app.ts and https://shop.example/all." }));
+    await open();
+    const link = (name: string): Locator => page.getByRole("log").getByRole("link", { name, exact: true }), tip = page.getByRole("tooltip");
+    await see(link("the guide"));
+    await until(async () => { await page.mouse.move(5, 5); await link("the guide").hover(); await tip.waitFor({ timeout: 1_000 }).catch(() => {}); return await tip.count() === 1; });
+    equal(await tip.innerText(), "https://shop.example/guide?a=1");
+    await page.mouse.move(5, 5);
+    await gone(tip);
+    await link("the guide").focus();
+    await page.keyboard.press("Tab");
+    await see(tip);
+    equal(await tip.innerText(), "https://github.com/ovis-sh/ovis/pull/7");
+    await page.keyboard.press("Escape");
+    await gone(tip);
+    await see(page.getByRole("button", { name: "Stop" }));
+    await page.keyboard.press("Tab");
+    await see(tip);
+    equal(await tip.innerText(), "docs/plan.md");
+    await page.keyboard.press("Tab");
+    await until(async () => await tip.innerText() === "src/shop/app.ts");
+    // one whose words are the address says nothing twice
+    await page.keyboard.press("Tab");
+    equal(await link("https://shop.example/all").evaluate((one) => one === document.activeElement), true);
+    equal(await tip.count(), 0);
+    // also while somebody writes
+    await box(page).click();
+    await until(async () => { await page.mouse.move(5, 5); await link("the guide").hover(); await tip.waitFor({ timeout: 1_000 }).catch(() => {}); return await tip.count() === 1; });
+    await page.keyboard.press("Escape");
+    await gone(tip);
+    await see(page.getByRole("button", { name: "Stop" }));
+    deepEqual(pc.typed, []);
   } },
 
   "a file named in an answer is the sign of its kind and its bare name, and a copy has the whole path": { async walk({ page, pc, open }) {
@@ -15948,6 +16123,28 @@ const blocks = async (on: Page): Promise<unknown> => (on.url() === "about:blank"
 }; })`)), letsGo = (on: Page): Promise<unknown> => on.evaluate("ends = true");
 /** The messages of this tab go out by another one that is open: its own never leave it. */
 const handsNothingOver = (page: Page): Promise<unknown> => page.evaluate("{ const { fetch } = window; window.fetch = (to, ...how) => /\\/message$/.test(String(to)) ? new Promise(() => {}) : fetch(to, ...how); }");
+/** Another window beside `page`, and what is done with both. From `both` on, which writes a draft that both show, it hears nothing of the first one until it is loaded anew: as in the moment before it is told. */
+async function besideIt(page: Page, pc: ScriptedPc): Promise<{ other: Page; sends: (on: Page) => Promise<void>; both: (text: string, files?: number, deaf?: true | "message") => Promise<void>; andThen: (text: string) => Promise<void> }> {
+  const other = await page.context().newPage();
+  await other.addInitScript(`for (const type of ["storage", "message"]) for (const at of [window, BroadcastChannel.prototype]) {
+    const add = at.addEventListener;
+    at.addEventListener = function (kind, does, ...rest) { return add.call(this, kind, kind === type && typeof does === "function" ? (event) => { if (globalThis.deaf !== true && globalThis.deaf !== type) does(event); } : does, ...rest); };
+  }`);
+  await other.goto(page.url());
+  await see(box(other));
+  return {
+    other,
+    sends: (on) => on.getByRole("button", { name: "Send", exact: true }).tap(),
+    both: async (text, files = 0, deaf = true) => {
+      await box(page).fill(text);
+      await until(async () => await box(other).inputValue() === text && await other.getByRole("button", { name: /^Remove / }).count() === files);
+      await other.evaluate(`globalThis.deaf = ${JSON.stringify(deaf)}`);
+    },
+    // what goes from the other one after it stands behind it: once that is there, all is that went
+    andThen: async (text) => { await write(other, text); await until(() => pc.typed.includes(`pay gets ${text}`)); },
+  };
+}
+
 async function write(page: Page, text: string): Promise<void> {
   await box(page).fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).tap();
