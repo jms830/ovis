@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test";
-import { partsOf, reader } from "./lexer.ts";
+import type { Token } from "marked";
+import { partsOf, reader, tokensOf } from "./lexer.ts";
 
 /** Each part by what stands in it, a part of HTML in brackets; those of blank lines alone are left out. */
 const said = (text: string, size: number): string[] => { const tokens = reader.lexer(text); return partsOf(tokens, size).map(({ from, to, html }) => { const raw = tokens.slice(from, to).map(({ raw }) => raw.trim()).filter(Boolean).join(" "); return html ? `[${raw}]` : raw; }).filter(Boolean); };
@@ -13,6 +14,11 @@ it("draws a long text in parts, of which none ends within a tag that is closed f
   expect(said("</div>\n\na\n\n<div>\n\nb\n\n</div>", 2)).toEqual(["[</div>]", "a", "[<div> b </div>]"]);
   // an answer in a chat is one
   expect(said("a\n\n<div>\n\nb", Infinity)).toEqual(["[a <div> b]"]);
+});
+
+it("ends an address before a footnote that the text has, or that may still come while it grows", () => {
+  const links = (text: string, grows?: boolean): string[] => { const all: string[] = []; void reader.walkTokens(tokensOf(text, grows), (token: Token) => { if (token.type === "link") all.push(String(token["href"])); }); return all; };
+  expect([links("https://a.example/x[^1]\n\n[^1]: Here"), links("https://a.example/x[^1]", true), links("https://a.example/x[^1]")]).toEqual([["https://a.example/x"], ["https://a.example/x"], ["https://a.example/x[^1]"]]);
 });
 
 it("looks for the ends of a hundred thousand tags at once, and not anew for each", () => {

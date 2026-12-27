@@ -49,7 +49,7 @@ export const FILE_WAYS: Ways = {
   "a file with many headings has a list of them, and a press goes there, also on a PC": { ...PC, walk: contents },
   "a long Markdown file is drawn part by part, all of it and in its order": { async walk({ page, pc, open }) {
     // with tags at both of its ends, as a README has them
-    pc.files.set(`${SHOP}/long.md`, `<p align="center"><b>Logo</b></p>\n\n<p align="center">\n\n**In the middle**\n\n</p>\n\n<div>\n\n${parts(700)}See [the source][here].\n\n<details><summary>More</summary>\n\nWithin\n\n</details>\n\nLast words.\n\n[here]: https://example.com/\n`);
+    pc.files.set(`${SHOP}/long.md`, `<p align="center"><b>Logo</b></p>\n\n<p align="center">\n\n**In the middle**\n\n</p>\n\n<div>\n\nIt grew.[^1]\n\n${parts(700)}See [the source][here].\n\n[^1]: From the office\n\n<details><summary>More</summary>\n\nWithin\n\n</details>\n\nLast words.\n\n[here]: https://example.com/\n`);
     await page.addInitScript(watched);
     await open("/next/pane/pay/file/long.md");
     await see(page.getByRole("heading", { name: "Part 0", exact: true }));
@@ -61,6 +61,12 @@ export const FILE_WAYS: Ways = {
     deepEqual(names, Array.from({ length: 700 }, (_, i) => `Part ${i}`));
     equal(await page.getByRole("link", { name: "the source" }).getAttribute("href"), "https://example.com/");
     equal(await page.getByText("Within", { exact: true }).isVisible(), false);
+    // a footnote leads from the first part to the last one, and back
+    const note = page.locator(".footnote"), inView = (one: typeof note): Promise<boolean> => one.evaluate((one) => { const { top, bottom } = (one as unknown as Element).getBoundingClientRect(); return top >= 0 && bottom <= innerHeight; });
+    await page.getByLabel("Footnote 1", { exact: true }).press("Enter");
+    await until(() => inView(note));
+    await page.getByLabel("Back to footnote 1 in the text").press("Enter");
+    await until(() => inView(page.getByLabel("Footnote 1", { exact: true })));
     // the page is free for whoever scrolls or presses between two of them
     const turns = await page.evaluate("window.turns") as number[];
     ok(turns.length > 10 && Math.max(...turns) <= 200, `so many blocks came at once: ${turns.join()}`);
