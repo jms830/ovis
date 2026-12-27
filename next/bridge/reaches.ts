@@ -1,4 +1,4 @@
-import { indexedAccountStore, type AccountStore } from "../../packages/account/store.ts";
+import { ACCOUNT_SESSION_EVENT, indexedAccountStore, type AccountStore, watchAccountWrites } from "../../packages/account/store.ts";
 import { indexedDeviceStore } from "./lib/relay/device.ts";
 
 /** The sign-in to an account that is over here though nobody signed out: `id` is the name under which this device keeps that its notice was put away. That of a removed device is told by today's screens too (components/SignInAgainNotice.tsx), which have the same name for it. */
@@ -9,6 +9,22 @@ export async function ended(store: AccountStore = indexedAccountStore, isAway = 
   // today's screens ask under their name for something else too, while a sign-in still holds: that says nothing of its end
   const id = `ovis:${removed ? "desktop-sign-in-again" : "sign-in-ended"}:${signIn.account}:${signIn.sign_in_id}`;
   return isAway(id) ? null : { id, removed: removed !== undefined };
+}
+
+/** The account somebody is signed in to here, as `account` of a Way has it. */
+export function accountHere(store: Pick<AccountStore, "get"> = indexedAccountStore): () => string | null | undefined {
+  let now: string | null | undefined, looks = 0;
+  const look = async (): Promise<void> => {
+    const turn = ++looks, was = now, read = (await store.get("session"))?.account ?? null;
+    if (turn !== looks || read === was) return;
+    now = read;
+    window.dispatchEvent(new StorageEvent("storage"));
+  };
+  const looked = (): void => { look().catch((error: unknown) => { console.warn(error); }); };
+  watchAccountWrites();
+  window.addEventListener(ACCOUNT_SESSION_EVENT, looked);
+  looked();
+  return () => now;
 }
 
 /** Whether this browser may reach a PC by itself: somebody is signed in here, or it was paired with one. */
