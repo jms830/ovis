@@ -298,7 +298,8 @@ function isSaid(entry: Entry, { text, files }: Message): boolean {
   const pictures = files.filter(({ file }) => isPicture(file)).length, mine = pictures > 0 && NAMED.test(text) ? "" : words(text), said = words(entry.text);
   // where the record has paths they tell it from another one with the same words
   if (files.some(({ path }) => path !== undefined) && attachedIn(entry.text, () => false).files.length > 0 && !files.some(({ path }) => path !== undefined && said.includes(words(path)))) return false;
-  return files.length === 0 ? said === mine : mine ? said.startsWith(mine) : (pictures > 0 && entry.pictures === pictures) || files.some(({ name, path }) => said.includes(words(path ?? name)));
+  // a label that somebody only wrote is none of a message with a picture
+  return files.length === 0 ? said === mine && !(NAMED.test(text) && entry.pictures) : mine ? said.startsWith(mine) : (pictures > 0 && entry.pictures === pictures) || files.some(({ name, path }) => said.includes(words(path ?? name)));
 }
 
 /** Whether this one that waits in the agent's queue is the message: Claude has one for the shell there without its sign, and pictures by their number. */

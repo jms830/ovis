@@ -3087,6 +3087,7 @@ export const WAYS: Ways = {
     const has = (text: string, ...files: string[]): Promise<void> => until(async () => await box(page).inputValue() === text && (await rows.allTextContents()).map((row) => row.trim()).join() === files.join()).catch(async () => { throw new Error(JSON.stringify([text, files, await box(page).inputValue(), await rows.allTextContents()])); });
     const picks = (name: string): Promise<void> => page.locator("input[type=file]").setInputFiles({ name, mimeType: "image/png", buffer: Buffer.from(name) });
     // what a browser does to the two boxes as somebody lets go of it
+    let dragged = "";
     const does = (how: string, value: string, from: number, to: number): Promise<void> => box(page).evaluate((field, [how, value, from, to]) => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
       (field as unknown as { setSelectionRange(from: number, to: number): void }).setSelectionRange(from, to);
@@ -3097,14 +3098,19 @@ export const WAYS: Ways = {
     await has("[Image #1] ", "[Image #1]b.png");
     await box(page).press("End");
     await page.keyboard.type("not [Image #2] ");
-    await page.locator("a[href$='/pane/count']").first().click();
+    await written(page);
+    await open("/next/pane/export");
     await has("");
     for (const [name, text] of [["a.png", "[Image #1] "], ["c.png", "[Image #1] [Image #2] "]] as const) { await picks(name); await until(async () => await box(page).inputValue() === text); }
     // only the first of the two is dragged
+    dragged = await box(page).evaluate((field) => { (field as unknown as { setSelectionRange(from: number, to: number): void }).setSelectionRange(0, 11); const given = new DataTransfer(); field.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: given })); return given.getData("application/x-ovis-labels"); });
     await does("deleteByDrag", "[Image #2] ", 0, 0);
     await has("[Image #2] ", "[Image #2]c.png");
-    await page.getByRole("link", { name: /결제 중복 막기/ }).first().click();
+    await written(page);
+    // as another window, which has the picture from the store
+    await open();
     await has("[Image #1] not [Image #2] ", "[Image #1]b.png");
+    await box(page).evaluate((field, id) => { const given = new DataTransfer(); given.setData("text/plain", "[Image #1] "); given.setData("application/x-ovis-labels", id); field.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: given })); }, dragged);
     await does("insertFromDrop", "[Image #1] not [Image #2] [Image #1] ", 26, 37);
     await has("[Image #1] not [Image #2] [Image #3] ", "[Image #1]b.png", "[Image #3]a.png");
   } },
@@ -3120,57 +3126,25 @@ export const WAYS: Ways = {
     await see(page.getByText("The first conversation"));
     const other = await page.context().newPage(), rows = page.locator("form li"), elsewhere = page.getByText("Not sent: the terminal went on to another conversation.");
     const has = (text: string, files: number): Promise<void> => until(async () => await box(page).inputValue() === text && await rows.count() === files).catch(async () => { throw new Error(JSON.stringify([text, files, await box(page).inputValue(), await rows.allTextContents()])); });
-    const still = page.getByText("The copied images are still coming. Send once they are here."), lost = page.getByText("The copied images did not come. Paste them again.");
-    const puts = async (): Promise<void> => {
-      await box(page).press("ControlOrMeta+a");
-      await box(page).press("ControlOrMeta+v");
-      await has("Only this [picture.png] ", 0);
-      await box(page).press("Enter");
-      await see(still);
-    };
     await other.goto(new URL("/next/pane/export", page.url()).href);
     await box(other).fill("Only this ");
     await other.locator("input[type=file]").setInputFiles({ name: "picture.png", mimeType: "image/png", buffer: Buffer.from("12345") });
     await until(async () => await box(other).inputValue() === "Only this [Image #1] ");
     await box(other).press("ControlOrMeta+a");
     await box(other).press("ControlOrMeta+c");
-    await puts();
-    pc.another("pay", talk({ type: "text", text: "The second conversation" }));
-    await see(page.getByText("The second conversation"));
+    // whose pictures are not here yet is not put in, by no name either
+    await box(page).press("ControlOrMeta+v");
+    await see(page.getByText("The copied images did not come. Paste them again."));
+    await box(page).press("Enter");
+    await has("", 0);
     await page.evaluate("comes()");
-    await has("Only this [Image #1] ", 1);
-    await gone(still);
-    // where they do not come in time that is said
-    await puts();
-    await see(lost);
-    await has("Only this [picture.png] ", 0);
-    await page.evaluate("comes()");
-    // so it is where somebody wrote in between them, and not where the words before them are others
-    await puts();
-    await box(page).press("Backspace");
-    await page.evaluate("comes()");
-    await see(lost);
-    await has("Only this [picture.png]", 0);
-    await puts();
-    await box(page).press("Home");
-    await page.keyboard.type("Oh. ");
-    await page.evaluate("comes()");
-    await has("Oh. Only this [Image #1] ", 1);
-    // two that are put in one behind the other, and one that is read meanwhile, find their places
-    await box(page).press("ControlOrMeta+a");
-    await box(page).press("Backspace");
-    await page.locator("input[type=file]").setInputFiles({ name: "slow.png", mimeType: "image/png", buffer: Buffer.from("slow") });
     for (let i = 0; i < 2; i++) await box(page).press("ControlOrMeta+v");
-    await until(async () => await box(page).inputValue() === "Only this [picture.png] Only this [picture.png] ");
-    await page.evaluate("wake()");
-    await until(async () => await box(page).inputValue() === "[Image #1] Only this [picture.png] Only this [picture.png] ");
-    await page.evaluate("comes()");
-    await has("[Image #1] Only this [Image #2] Only this [Image #3] ", 3);
+    await has("Only this [Image #1] Only this [Image #1] ", 1);
     deepEqual([pc.typed, pc.uploads], [[], []]);
     await box(page).press("Enter");
     await until(() => pc.typed.length === 1);
-    deepEqual(pc.typed, ["pay gets [Image #1] Only this [Image #2] Only this [Image #3]  Image 1: /shop/.ovis/slow.png Image 2: /shop/.ovis/picture.png Image 3: /shop/.ovis/picture.png"]);
-    // nor does one that waits for a file that is read
+    deepEqual(pc.typed, ["pay gets Only this [Image #1] Only this [Image #1]  Image 1: /shop/.ovis/picture.png"]);
+    // one that waits for a file that is read stays here once the pane has gone on
     await box(page).fill("Read this");
     await page.locator("input[type=file]").setInputFiles({ name: "slow.txt", mimeType: "text/plain", buffer: Buffer.from("slow") });
     await box(page).press("Enter");
@@ -3179,6 +3153,12 @@ export const WAYS: Ways = {
     await see(page.getByText("The third conversation"));
     await page.evaluate("wake()");
     await see(elsewhere);
+    await has("Read this", 1);
+    // while a question is open its box takes no labels, as it takes no file
+    pc.put(push("q9"));
+    await see(card(page));
+    await box(page).press("ControlOrMeta+v");
+    await see(page.getByText("Not sent: a question waits for an answer."));
     await has("Read this", 1);
     equal(pc.typed.length, 1);
   } },

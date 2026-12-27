@@ -198,6 +198,7 @@ it("marks what waits in the agent's own queue by its record, with what was sent 
   expect(told([], [look("mine", "Look [Image #1]")], null, [one, said("two", "Look [Image #1]\nImage 1: /up/.ovis/0a1b2c3d-another.png")]).at(-1)).toEqual(["mine", "", "delivered", 1]);
   // without a picture they are words as any others
   expect(told([], [look("mine", "[Image #1]", [])], null, [one, said("two", "[Image #1]")])).toEqual([["two", "", "[Image #1]"]]);
+  expect(told([], [look("mine", "[Image #1]", [])], null, [one, { ...said("two", "[Image #1]"), pictures: 1 } as Entry]).at(-1)).toEqual(["mine", "", "delivered", 1]);
   // one's own labels stand there beside those, and are none of them
   expect(waiting(["Look [Image #1] Image 1: [Image #3]"], [look("own", "Look [Image #1]")])).toEqual(["own"]);
   expect(waiting(["Look [Image #1] at that"], [look("own", "Look [Image #1]")])).toEqual(["queued:Look [Image #1] at that:0"]);

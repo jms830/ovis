@@ -12,8 +12,8 @@ import { cameAlone, go } from "./go.ts";
 import { composes, useKey } from "./keys.ts";
 import { onceWhole } from "./once-whole.ts";
 import { Kind } from "./kind.tsx";
-import { brokenBy, changeOf, between, follow, labelled, labelOf, labelsIn, freeIn, NO_PICTURES, numberedBeside, type Pictures, samePictures, standing, Steps, untouched, withNames } from "./labels.ts";
-import { keep, kept, STORE_MS } from "./kept.ts";
+import { brokenBy, changeOf, between, follow, labelled, labelOf, labelsIn, freeIn, NO_PICTURES, numberedBeside, type Pictures, samePictures, standing, Steps, untouched } from "./labels.ts";
+import { keep, kept, onKept } from "./kept.ts";
 import { later } from "./later.ts";
 import { type ModelControl, ModelPill, type Part } from "./model.tsx";
 import { act, isTrouble, PASTED, type Sent, stopsWith, uuid } from "./outbox.ts";
@@ -22,7 +22,6 @@ import { isTaken, oldPane, recall, unsentIn } from "./remember.ts";
 import { isHeic } from "./photo.ts";
 import { chatSettings as settings, useOffers } from "./chat/settings.ts";
 import { fitting } from "./upload.ts";
-import { soon } from "./soon.ts";
 import { shows, use, used } from "./used.ts";
 import { fetch, isOwn, today } from "./way.ts";
 import { t } from "./chat/words.ts";
@@ -75,10 +74,27 @@ function matching(commands: readonly Command[], { typed, from }: { typed: string
   return [0, 1, 2, 2.5, 3].flatMap((wanted) => ranks.flatMap(([command, rank]) => rank === wanted ? [[command, rank] as const] : []));
 }
 
-/** What was last copied or cut out of a box with labels in it, so that their pictures come along to where it is put in, also in another box. The clipboard has its `id` beside the words, and the store has it for another tab: the same words from elsewhere are words alone. */
-interface Copied { id: string; text: string; pictures: Pictures }
-let copied: Copied | null = null, moving = NO_PICTURES;
-const COPIED = "application/x-ovis-labels";
+/** What was last copied or cut out of a box with labels in it, and what was dragged there, so that their pictures come along to where it is put in, also in another box or window. Its `id` goes beside the words: the same words from elsewhere are words alone. */
+interface Taken { id: string; text: string; pictures: Pictures }
+const taken = new Map<string, Taken>(), KINDS = ["copied", "dragged"], TAKEN = "application/x-ovis-labels", MOST_TAKEN = 6;
+function know(it: Taken): void {
+  taken.set(it.id, it);
+  if (taken.size > MOST_TAKEN) taken.delete(taken.keys().next().value!);
+}
+// each window has it before somebody comes there with it, so that nothing waits as it is put in
+const fetched = (kind: string): void => void kept<Taken>(kind).then((there) => { if (there) know(there); }, (error: unknown) => { console.warn(error); });
+for (const kind of KINDS) fetched(kind);
+onKept((key) => { if (KINDS.includes(key)) fetched(key); });
+function take(kind: string, data: DataTransfer, text: string, pictures: Pictures): void {
+  const it = { id: uuid(), text, pictures };
+  know(it);
+  void keep(kind, it);
+  data.setData("text/plain", text);
+  data.setData(TAKEN, it.id);
+}
+/** What came with `data`: null where no labels did, undefined where their pictures are not here. */
+const broughtBy = (data: DataTransfer): Taken | null | undefined => { const id = data.getData(TAKEN); return id === "" ? null : taken.get(id); };
+let moving = NO_PICTURES;
 
 /** What an agent that was stopped had not begun on. */
 export type Back = NonNullable<Extract<Receipt, { result: "delivered" }>["back"]>;
@@ -146,7 +162,7 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
 
   const composing = useRef(false);
   /** What the box held, for the labels in it; where files that are still read were chosen; and the pictures of what a change is about to bring. */
-  const steps = useRef(new Steps()), places = useRef(new Set<{ at: number; /** Names stand there, which move with what is put in before them. */ names?: true }>()), brings = useRef(NO_PICTURES), making = useRef(false), last = useRef(0), held = useRef<{ from: number; to: number } | null>(null), pasting = useRef(0);
+  const steps = useRef(new Steps()), places = useRef(new Set<{ at: number }>()), brings = useRef(NO_PICTURES), making = useRef(false), last = useRef(0), held = useRef<{ from: number; to: number } | null>(null);
   // what came from elsewhere is put into the box; what was typed there already stands in it, and what is being composed wins
   useLayoutEffect(() => {
     const { text, pictures = NO_PICTURES } = drafts.of(draftKey), field = box.current!;
@@ -171,17 +187,17 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
   /** What somebody, or `change`, did in the box. A label and its picture come and go together, and nothing of a label stays alone. */
   const edited = (how = ""): void => {
     const { value: text, selectionStart: caret } = box.current!, { text: before, pictures: had } = steps.current.now!, by = how === "historyUndo" ? -1 : how === "historyRedo" ? 1 : null, isDrop = how === "insertFromDrop", change = changeOf(before, text, caret, isDrop ? { from: caret, to: caret } : held.current), dropped = isDrop ? moving : NO_PICTURES, stay = untouched(before, had, change);
-    // a number that anything else here has is of another picture, or of none
-    const collides = labelsIn(`${text.slice(0, change.from)}\0${text.slice(change.end)}`).some(({ n }) => dropped.has(n) && stay.get(n) !== dropped.get(n));
+    // a number that is on both sides of it, and not of the same picture
+    const differs = ({ n }: { n: number }): boolean => stay.get(n) !== dropped.get(n), collides = isDrop && (labelsIn(`${text.slice(0, change.from)}\0${text.slice(change.end)}`).some((label) => dropped.has(label.n) && differs(label)) || labelsIn(text.slice(change.from, change.end)).some((label) => stay.has(label.n) && differs(label)));
     held.current = null;
+    if (isDrop) moving = NO_PICTURES;
     const back = by && steps.current.go(text, by), pictures = back ?? standing(text, new Map([...collides ? [] : dropped, ...stay, ...brings.current]));
-    moving = how === "deleteByDrag" ? standing(before.slice(change.from, change.to), had) : NO_PICTURES;
     last.current = caret;
     if (!back) steps.current.add(text, pictures);
-    for (const place of places.current) place.at = !place.names ? follow(place.at, change, text) : place.at >= change.to ? place.at + change.end - change.to : Math.min(place.at, change.from);
+    for (const place of places.current) place.at = follow(place.at, change, text);
     write(text, undefined, pictures);
     setCaret(caret);
-    if (collides) putIn({ text: text.slice(change.from, change.end), pictures: dropped }, change.from, change.end);
+    if (collides && !putIn({ text: text.slice(change.from, change.end), pictures: dropped }, change.from, change.end)) replace(change.from, change.end, "");
     const broken = by === null ? brokenBy(before, had, change) : [];
     if (broken.length > 0) composed(() => { for (const [from, to] of broken) replace(from, to, ""); });
   };
@@ -311,8 +327,6 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
     if (!isMeant()) return anew();
     const field = box.current!;
     if (composing.current) return composed(submit);
-    // by their names alone the pictures of what was put in just now are not what somebody sends
-    if (pasting.current > 0) return setRefused(t.stillPutIn);
     if (asked) return reply(asked);
     const { files, pictures = NO_PICTURES, to } = drafts.of(draftKey), many = files.length + pictures.size + coming.filter(({ failed }) => !failed).length;
     if (!field.value.trim() && many === 0 && carried.length === 0) return;
@@ -468,37 +482,20 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
   };
   /** Labels that were copied in a box, or cut out of it, come with their pictures. */
   const again = (event: ClipboardEvent): boolean => {
-    const { id, named } = JSON.parse(event.clipboardData.getData(COPIED) || "{}") as { id?: string; named?: string };
-    if (id === undefined || asked) return false;
+    const it = broughtBy(event.clipboardData);
+    if (it === null) return false;
     event.preventDefault();
-    const { selectionStart, selectionEnd } = box.current!, [from, to] = wholly(selectionStart, selectionEnd);
-    if (copied?.id === id) { putIn(copied, from, to); return true; }
-    // of another tab: by their names until the store has given the pictures, so that nothing else goes in their place
-    const at = putIn({ text: named!, pictures: NO_PICTURES }, from, to);
-    if (at === null) return true;
-    const place = { at, names: true as const };
-    places.current.add(place);
-    pasting.current += 1;
-    void soon(kept<Copied>("copied").catch((error: unknown) => { console.warn(error); return undefined; }), STORE_MS, "store").then((there) => {
-      pasting.current -= 1;
-      places.current.delete(place);
-      if (!box.current) return;
-      if (pasting.current === 0) setRefused((now) => now === t.stillPutIn ? null : now);
-      const { value } = box.current, came = there?.id === id ? there : null;
-      if (came && value.startsWith(named!, place.at)) composed(() => now.current.putIn(came, place.at, place.at + named!.length));
-      // with other words around them by now, or none
-      else if (!came || [...came.pictures.values()].some(({ name }) => value.includes(`[${name}]`))) setRefused(t.notPutIn);
-    });
+    if (asked) setRefused(t.why.question); else if (it) { const { selectionStart, selectionEnd } = box.current!; putIn(it, ...wholly(selectionStart, selectionEnd)); } else setRefused(t.notPutIn);
     return true;
   };
-  /** Says where it stands then; null where it had no room. */
-  const putIn = (what: Omit<Copied, "id">, from: number, to: number): number | null => {
+  /** Says whether it had room. */
+  const putIn = (what: Omit<Taken, "id">, from: number, to: number): boolean => {
     const { value } = box.current!, first = value.slice(0, from), last = value.slice(to), { before, text, after, pictures } = between(first, last, drafts.of(draftKey).pictures ?? NO_PICTURES, what);
-    if (before.length + text.length + after.length > MOST) { setRefused(t.tooMuch(MOST)); return null; }
+    if (before.length + text.length + after.length > MOST) { setRefused(t.tooMuch(MOST)); return false; }
     byHand();
     const end = before.length + text.length, was = labelsIn(`${first}\0${last}`), are = labelsIn(`${before}\0${after}`);
     const moved = [...places.current].map((place) => {
-      const isBehind = place.at > to || (place.at === to && (to > from || place.names)), at = isBehind ? from + 1 + place.at - to : Math.min(place.at, from);
+      const isBehind = place.at > to || (place.at === to && to > from), at = isBehind ? from + 1 + place.at - to : Math.min(place.at, from);
       // a number may have another length now
       const grown = was.reduce((sum, label, i) => label.to <= at ? sum + are[i]!.to - are[i]!.from - label.to + label.from : sum, 0);
       return [place, at + grown + (isBehind ? text.length - 1 : 0)] as const;
@@ -509,15 +506,14 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
       replace(0, value.length, before + text + after, pictures);
       box.current!.setSelectionRange(end, end);
     }
-    // what is put in right behind it is still to come there
     for (const [place, at] of moved) place.at = at;
-    return before.length;
+    return true;
   };
   /** Whether the pane is still in the conversation `of`, in which somebody pressed Send. One that nobody knew then may be known by now. */
   const stays = (of: string | null): boolean => of === null || conversation() === of;
   /** As they are now, for what comes later. */
-  const now = useRef({ bring, putIn });
-  useLayoutEffect(() => { now.current = { bring, putIn }; });
+  const now = useRef({ bring });
+  useLayoutEffect(() => { now.current = { bring }; });
   /** A key that takes away a part of a label takes all of it, with the blank behind it that came with it. */
   const takes = (event: InputEvent): void => {
     const { selectionStart: start, selectionEnd: end } = box.current!, back = event.inputType === "deleteContentBackward";
@@ -554,12 +550,14 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
   const onCopy = (event: ClipboardEvent): void => {
     const { selectionStart: start, selectionEnd: end, value } = box.current!, [from, to] = wholly(start, end), text = value.slice(from, to), along = standing(text, pictures);
     if (start === end || along.size === 0) return;
-    copied = { id: uuid(), text, pictures: along };
     event.preventDefault();
-    event.clipboardData.setData("text/plain", text);
-    event.clipboardData.setData(COPIED, JSON.stringify({ id: copied.id, named: withNames(text, along) }));
-    void keep("copied", copied);
+    take("copied", event.clipboardData, text, along);
     if (event.type === "cut") replace(from, to, "");
+  };
+  const onDragStart = (event: DragEvent): void => {
+    const { selectionStart, selectionEnd, value } = box.current!, [from, to] = wholly(selectionStart, selectionEnd), text = value.slice(from, to), along = standing(text, pictures);
+    // a browser has taken up what was marked by now: with a part of a label it lets go, and the next time it has the whole
+    if (from < selectionStart || to > selectionEnd) { event.preventDefault(); box.current!.setSelectionRange(from, to); } else if (along.size > 0) take("dragged", event.dataTransfer, text, along);
   };
   /** A caret that comes into a label goes on over it, and one that is set there to its nearer end. */
   const onSelect = (): void => {
@@ -585,6 +583,15 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
   };
   const onDrop = (event: DragEvent): void => {
     setDragged(false);
+    const it = broughtBy(event.dataTransfer);
+    // the browser puts the words in right after this
+    moving = it?.pictures ?? NO_PICTURES;
+    if (it === undefined || (it && asked)) {
+      event.preventDefault();
+      // it stays where it was
+      event.dataTransfer.dropEffect = "none";
+      return setRefused(asked ? t.why.question : t.notPutIn);
+    }
     if (event.dataTransfer.files.length === 0) return;
     event.preventDefault();
     attach(event.dataTransfer.files);
@@ -631,7 +638,7 @@ export function Composer({ address, pane, front, seen, live, unsaid, earlier, dr
         {shots && <shots.Unchanged files={all} />}
         <textarea ref={box} rows={1} maxLength={MOST} placeholder={suggestion && empty && !asked ? suggestion : hint} aria-label={hint} className="block max-h-[40vh] min-h-11 w-full resize-none overflow-x-hidden bg-transparent px-4 pt-4 pb-1 text-[length:max(11px,var(--chat-size))]/normal text-strong outline-none [field-sizing:content] touch:px-3 touch:pt-3 touch:pb-0 touch:text-[length:max(16px,var(--chat-size))]"
           enterKeyHint={settings.enterSends ? "send" : "enter"} autoCapitalize="sentences" role="combobox" aria-expanded={menu.length > 0} aria-controls="commands"
-          onChange={(event) => { byHand(); edited((event.nativeEvent as InputEvent).inputType); }} onSelect={onSelect} onKeyDown={onKeyDown} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}
+          onChange={(event) => { byHand(); edited((event.nativeEvent as InputEvent).inputType); }} onSelect={onSelect} onKeyDown={onKeyDown} onDragStart={onDragStart} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}
           onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
         <div className="@container flex flex-none items-center gap-2 px-2.5 pt-1.5 pb-2 touch:gap-1 touch:px-1 touch:pt-1.5">
           <button type="button" {...use("composer_attach")} className="grid size-8.5 flex-none place-items-center rounded-full text-dim hover:bg-hover touch:size-11" aria-label={t.attach} disabled={asked !== undefined} onClick={() => picker.current!.click()}><Plus size={18} /></button>
