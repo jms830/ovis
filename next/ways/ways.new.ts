@@ -193,6 +193,13 @@ export const NEW_WAYS: Ways = {
     await open(`/next/new?cwd=${encodeURIComponent("//host/share")}`);
     await see(told.filter({ hasText: "was left out" }));
     ok(!(await folder.inputValue()).includes("host"));
+    // one that says nothing opens the form alone, and an Enter begins there what somebody has written
+    await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+    await gone(popup);
+    await open("/next/new");
+    await name.press("Enter");
+    await see(popup);
+    equal(begun(), before);
     // one for a PC that is not set up opens no form for another one
     await open("/next/pc/removed/new?agent=codex");
     await see(popup.getByText("This link's PC is not set up here."));

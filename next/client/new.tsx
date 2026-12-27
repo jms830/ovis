@@ -250,6 +250,8 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   const asks = git === null && workspace?.folder === undefined && !(workspace && tree), unmade = asks && naming !== null && naming.name.trim() !== "";
   /** The folder of the link does not open here. */
   const [closed, setClosed] = useState(false), pressedStart = useRef(false);
+  /** Nobody has done anything in a form that was opened by its address, and not from these screens (`go`). */
+  const untouched = useRef((history.state as { from?: string } | null)?.from === undefined);
   useEffect(() => {
     if (!link?.folder || !asks || pc.connection !== "live") return;
     const stop = new AbortController();
@@ -334,10 +336,10 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   </Field>;
 
   return (
-    <form className="flex min-h-0 flex-auto flex-col" onSubmit={(event) => {
+    <form className="flex min-h-0 flex-auto flex-col" onInput={() => { untouched.current = false; }} onSubmit={(event) => {
       event.preventDefault();
-      // an Enter may have been meant for the page that the link was on: what a link filled in begins with a press on the button alone
-      if (link && !pressedStart.current) return;
+      // an Enter may have been meant for the page that the link was on: what a link filled in begins with a press on the button alone, and a form that it only opened once somebody has written in it
+      if ((link || untouched.current) && !pressedStart.current) return;
       pressedStart.current = false;
       // one that is there is opened from its row, and not with Enter in the field of the folder
       if (tree === "open" || (tree && !from)) return;

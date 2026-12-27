@@ -93,3 +93,18 @@ it("leaves nothing of what was thrown away, though it was refused while its form
   }
   expect(kept().attempts).toEqual([]);
 });
+
+it("gives back what somebody had written for another folder, once they have put away what a link filled in", async () => {
+  const { fillIn, opens, throwAway, write, writtenIn } = await load();
+  write(FORM, { folder: "/a", first: "Mine" });
+  fillIn(FORM, { folder: "/b", first: "The link's" });
+  opens(FORM);
+  expect(writtenIn(FORM)).toEqual({ folder: "/b", first: "The link's" });
+  throwAway(FORM);
+  opens(FORM);
+  expect(writtenIn(FORM)).toEqual({ folder: "/a", first: "Mine" });
+  // for the same folder both stand there at once
+  fillIn(FORM, { folder: "/a", first: "The link's" });
+  opens(FORM);
+  expect(writtenIn(FORM)?.first).toBe("Mine\n\nThe link's");
+});

@@ -82,10 +82,10 @@ export function turnTo(form: string, git: string): void {
   }
   write(form, { git, folder: undefined });
 }
-/** What a link says takes the place of what stands in the form, which comes back for whoever chooses its folder or its address again. */
+/** What a link says takes the place of what stands in the form, which comes back for whoever chooses its folder or its address again, and once nothing of the link stands there any more. */
 export function fillIn(form: string, now: Written): void {
   const was = written.get(form);
-  if (was && JSON.stringify(was) !== JSON.stringify(now)) attempts.set(uuid(), { form, of: subject(was), state: "refused", wrote: was, told: true });
+  if (was && JSON.stringify(was) !== JSON.stringify(now)) attempts.set(uuid(), { form, of: subject(was), state: "refused", wrote: was });
   written.delete(form);
   write(form, now);
 }
