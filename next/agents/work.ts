@@ -60,10 +60,7 @@ export class Work {
       if (item.source === "lifecycle" || item.source === "waiting") this.#lifecycle = true;
       if (item.source === "reply") {
         this.#replyFailed = item.failed === true;
-        if (this.#lifecycle && !item.working) {
-          this.activity = { ...item, prompt: this.#prompt, failed: this.#replyFailed };
-          return;
-        }
+        if (this.#lifecycle && !item.working) return;
       }
       if (item.wake) this.#replyFailed = false;
       const previous = this.activity;
