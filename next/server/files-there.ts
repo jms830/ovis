@@ -51,6 +51,8 @@ export class FilesThere {
   async #ask(asked: Asked): Promise<Part> {
     const { code, out, cut } = await this.exec(["/bin/sh", "-c", OVIS, "ovis", JSON.stringify(asked)]).catch((error: unknown) => {
       if (error instanceof Refusal && /^(?:unavailable|closed|machine_unknown|timeout|unsure|not_running)$/.test(error.kind ?? "")) throw new Refused(503, "machine_unavailable", "herdr-core does not reach that machine now");
+      // Windows has no such shell
+      if (error instanceof Refusal && error.kind === "spawn_failed") throw new Refused(404, "elsewhere", "The files of that machine cannot be read from here");
       throw failed();
     });
     // its launcher ends with 1 where the Ovis itself is gone, and Ovis with 2 for a word that it does not know

@@ -20,6 +20,7 @@ it("opens nothing without the word of the Ovis there, and says what is the matte
     ["403 not_allowed", async () => told(401, {}, '{"error":{"code":"unauthorized","message":"No"}}')],
     ["500 failed", async () => told(502, {}, "<html>")], ["500 failed", async () => ({ code: 0, out: Buffer.from("Welcome"), cut: false })],
     ["500 failed", async () => ({ ...told(200, {}, "x"), cut: true })],
+    ["404 elsewhere", async () => { throw new Refusal("machine.exec: no /bin/sh", "spawn_failed"); }],
     ["503 machine_unavailable", async () => { throw new Refusal("machine.exec: gone", "unavailable"); }], ["500 failed", async () => { throw new Error("no such method"); }], ["500 failed", async () => ran({}, "", 3)],
   ];
   for (const [code, exec] of cases) expect(await why(exec)).toBe(code);

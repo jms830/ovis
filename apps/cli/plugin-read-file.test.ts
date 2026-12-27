@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNext } from "../../next/server/index.ts";
@@ -9,10 +9,11 @@ import { heldBy } from "./plugin-read-file.ts";
 
 /** Another machine: its person's folder, the `ovis` command there, and the Ovis that runs there. */
 const root = realpathSync(mkdtempSync(join(tmpdir(), "read-file-"))), shop = join(root, "shop"), records = join(root, "records");
-let there: Bun.Server<undefined> | null = null, token = "", isWell = true;
-const serve = (): void => {
+let there: Bun.Server<undefined> | null = null, token = "", isWell = true, more: Record<string, string> = {}, asked: (string | null)[] = [];
+const serve = (at: { port: number; hostname: string } | { unix: string } = { port: 0, hostname: "127.0.0.1" }): Bun.Server<undefined> => {
   const next = createNext({ kind: "herdr-core", running: async () => { throw new Error("no such pane"); } } as unknown as Runtime, records);
-  there = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(request) {
+  return Bun.serve({ ...at, async fetch(request) {
+    asked.push(request.headers.get("authorization"));
     if (!isWell && new URL(request.url).pathname === "/api/health") return Response.json({ ok: false, error: { message: "herdr is gone" } }, { status: 503 });
     if (new URL(request.url).pathname === "/api/health") return Response.json({ ok: true, herdr: { version: "0.1.23", protocol: 1 }, auth: { required: token !== "", authenticated: true } });
     if (token !== "" && request.headers.get("authorization") !== `Bearer ${token}`) return new Response(null, { status: 401 });
@@ -22,7 +23,7 @@ const serve = (): void => {
 let port = 0;
 const exec: NonNullable<Runtime["exec"]> = async ([program, ...args]) => {
   const { HOME: _, ...env } = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:OVIS|HERDR|PORT$|HOST$)/.test(name)));
-  const child = Bun.spawn([program!, ...args], { env: { ...env, HOME: root, PORT: String(port), OVIS_TOKEN: token }, cwd: root, stdout: "pipe", stderr: "ignore" });
+  const child = Bun.spawn([program!, ...args], { env: { ...env, HOME: root, PORT: String(port), OVIS_TOKEN: token, ...more }, cwd: root, stdout: "pipe", stderr: "ignore" });
   const out = Buffer.from(await new Response(child.stdout).arrayBuffer());
   return { code: await child.exited, out, cut: false };
 };
@@ -39,8 +40,8 @@ beforeAll(() => {
   writeFileSync(join(records, "device"), "secret");
   symlinkSync(records, join(shop, "docs"));
   writeFileSync(join(shop, "it's.md"), "# One\n");
-  serve();
-  port = there!.port!;
+  there = serve();
+  port = there.port!;
 });
 afterAll(async () => { await there?.stop(true); rmSync(root, { recursive: true, force: true }); });
 
@@ -76,6 +77,30 @@ it("knows whose the other end of its own connection is, and not of another one t
   // nobody has taken it yet, or it is not there; or two are, of which one may be a stranger's
   expect([held(row("1C95", "9C40", "01", 0, 0)), held(), held(row("1C95", "9C41", "01", 1000)), held(row("1C95", "9C40", "01", 1000), row("1C95", "9C40", "01", 1001))]).toEqual([null, null, null, null]);
 });
+
+it.skipIf(process.platform === "win32")("asks a machine profile at its own socket alone, and nobody at the port once that is dead", async () => {
+  const state = join(root, "profile"), socket = join(state, "serve.sock");
+  mkdirSync(join(state, "serve.lock"), { recursive: true });
+  chmodSync(state, 0o700);
+  writeFileSync(join(state, "serve.lock/http.json"), JSON.stringify({ door: 1, socket }));
+  token = "letmein";
+  more = { OVIS_PREVIEW: "fleet", OVIS_PROFILE: "machine", OVIS_STATE_DIR: state };
+  // it takes its owner at that socket itself, without a token
+  const own = Bun.serve({ unix: socket, fetch: async (request) => { asked.push(request.headers.get("authorization")); return new URL(request.url).pathname === "/api/health" ? Response.json({ ok: true, herdr: {}, auth: { required: false, authenticated: true } }) : new Response("own", { headers: { "content-type": "text/plain" } }); } });
+  chmodSync(socket, 0o600);
+  try {
+    asked.length = 0;
+    expect(await (await get({ path: "it's.md" })).text()).toBe("own");
+    expect(asked).toEqual([null, null]);
+    await own.stop(true);
+    // as one that crashed leaves it
+    if (!existsSync(socket)) await Bun.$`${process.execPath} -e "Bun.listen({ unix: process.argv[1], socket: { data() {} } }); process.kill(process.pid, 'SIGKILL')" ${socket}`.nothrow().quiet();
+    chmodSync(socket, 0o600);
+    asked.length = 0;
+    expect(await code(await get({ path: "it's.md" }))).toBe("ovis_off");
+    expect(asked).toEqual([]);
+  } finally { token = ""; more = {}; await own.stop(true); }
+}, 60_000);
 
 it.skipIf(process.platform === "win32")("comes in with the token of the Ovis there, and says when none runs", async () => {
   token = "letmein";

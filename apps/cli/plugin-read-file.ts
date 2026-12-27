@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Asked, MOST_AT_ONCE, type Told } from "../../next/protocol/read-file.ts";
 import { env, machineProfile, origin } from "./plugin-context.ts";
-import { bridgeAnswer, health, serverDoor, serverFetch } from "./plugin-server.ts";
+import { bridgeAnswer, health, ownerFetch, serverDoor } from "./plugin-server.ts";
 
 /**
  * `ovis read-file` (next/protocol/read-file.ts): the Ovis of another PC runs it here, through herdr-core, as the person whose
@@ -20,8 +20,8 @@ export async function readFileCommand(args: readonly string[]): Promise<number> 
 }
 
 async function readFrom({ query, range, known, skip }: Asked): Promise<number> {
-  // one whose herdr is gone says that it is not well, and gives its files all the same. A profile without its socket answers nobody
-  if (!await health() && (machineProfile && serverDoor() === null || await bridgeAnswer(origin) === "stranger")) return await tell({ off: true });
+  // one whose herdr is gone says that it is not well, and gives its files all the same
+  if (!await health() && !machineProfile && await bridgeAnswer(origin) === "stranger") return await tell({ off: true });
   const token = env["OVIS_TOKEN"] ?? "";
   const answer = await askOwn(`/v1/files?${new URLSearchParams(query)}`, {
     headers: { "accept-encoding": "identity", ...range !== undefined && { range }, ...known !== undefined && { "if-none-match": known }, ...token !== "" && { authorization: `Bearer ${token}` } },
@@ -47,12 +47,16 @@ async function tell(told: Told, bytes: Uint8Array = new Uint8Array()): Promise<n
 
 /**
  * Asks the Ovis of whoever runs this, null where none answers or it is not theirs: another person of this PC may have
- * one on the same port, whose files these are not, and who is to see no token. A machine profile's own socket is proof
- * (ownerDoor). Of a port the connection itself is looked at, once it stands, and the request goes over that one alone: a
+ * one on the same port, whose files these are not, and who is to see no token. A machine profile is asked at its own
+ * socket (ownerDoor), and never at a port. Of a port the connection itself is looked at, once it stands, and the request goes over that one alone: a
  * server that took the port a moment later would get another.
  */
 async function askOwn(path: string, init: RequestInit): Promise<Response | null> {
-  if (serverDoor() !== null) return await serverFetch(path, init);
+  if (machineProfile) {
+    const door = serverDoor();
+    // the socket of one that has crashed stands there still
+    return door === null ? null : await ownerFetch(door, `http://localhost${path}`, init).catch((error: unknown) => { if (init.signal?.aborted) throw error; return null; });
+  }
   const { hostname, port } = new URL(origin), there = connect({ host: hostname.replace(/^\[|\]$/g, ""), port: Number(port || 80) });
   try { await once(there, "connect", { signal: AbortSignal.timeout(5_000) }); } catch { there.destroy(); return null; }
   if (!await isOwn(there.remotePort!, there.localPort!)) { there.destroy(); return null; }
