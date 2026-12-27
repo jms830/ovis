@@ -10,6 +10,7 @@ import { type ControlledPage, IsFile, type PageWindow } from "./controlled-page.
 import { AgentBrowser } from "./headless-page.ts";
 import { DialogOpen } from "./page-dialogs.ts";
 import { clicked, type InputCall, wheeled } from "./page-input.ts";
+import { noteListsScript, WORLD } from "./page-scripts.ts";
 
 it("refuses at once a browser that cannot be started, rather than waiting on it, and tries again for the next page", () => withTempDir("ovis-headless-", async (dir) => {
   const chrome = join(dir, "chrome");
@@ -290,7 +291,7 @@ input.on("data", (chunk) => {
     if (method === "Page.createIsolatedWorld") { send({ id, result: { executionContextId: params.frameId } }); continue; }
     if (method === "DOM.describeNode") { send({ id, result: { node: { frameId: params.objectId } } }); continue; }
     if (params?.contextId) {
-      const { expression } = params, found = /^\(\(\) => \{\s+const OPEN/.test(expression) ? finds.shift() : undefined;
+      const { expression } = params, found = /^\(\(\) => \{\s+const finds/.test(expression) ? finds.shift() : undefined;
       if (found?.frame) page.at = found.frame;
       send({ id, result: { result: expression === "ovis.frame" ? { objectId: page.at } : { value: found ?? null } } });
       continue;
@@ -1391,6 +1392,19 @@ it.skipIf(process.platform === "win32")("tells of the field whose list is open a
   void came(page.evaluate("dialog alert Hello"));
   await until(() => page.dialog() !== undefined);
   expect(await came(page.opened())).toBe("a dialog is open");
+  expect(asked("Page.addScript")).toEqual([]);
+  page.close();
+  await gone();
+}));
+
+it.skipIf(process.platform === "win32")("has each frame note its lists on a Mac, where they close by themselves: the page would hear of a key that closed one, as it does not of one that closes a calendar", () => withFakeBrowser("mac", async ({ browser, asked, gone }) => {
+  const page = await browser.openPage(EVENTS), of = { x: 160, y: 100, width: 320, height: 50, value: "" }, closing = (): unknown[] => asked("Input.").map(({ params }) => params["key"]);
+  await page.evaluate("frame ads session-1");
+  await until(() => asked("Page.addScript", "session-2").length > 0);
+  for (const session of ["session-1", "session-2"]) expect(asked("Page.addScript", session).map(({ params }) => [params["source"], params["worldName"], params["runImmediately"]])).toEqual([[noteListsScript, WORLD, true]]);
+  const opened = async (kind: string) => { await page.evaluate(`open ${JSON.stringify([{ ...of, kind }])}`); return (await page.opened())?.pick.kind; };
+  expect([await opened("list"), closing()]).toEqual(["list", []]);
+  expect([await opened("date"), closing()]).toEqual(["date", ["Escape"]]);
   page.close();
   await gone();
 }));

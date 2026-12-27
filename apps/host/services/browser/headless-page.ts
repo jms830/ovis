@@ -275,7 +275,7 @@ async function startBrowser(profile: string, mac: boolean, saves: string, holds:
       throw error;
     }
   };
-  return { cdp, gone, exits, tabs, downloads, makes, passing, close };
+  return { cdp, mac, gone, exits, tabs, downloads, makes, passing, close };
 }
 
 /**

@@ -17,7 +17,7 @@ import { CONTROL_VIEWPORT, type ControlFrame, type PageDialog, type PageFile } f
 import { AGENT_CALL_WAIT_MS, CALL_WAIT_MS, type Cdp, type CdpEvent, type CdpReply, inTime } from "./chrome-cdp.ts";
 import { DialogOpen, Dialogs, WindowDialogs } from "./page-dialogs.ts";
 import type { Downloads, Saves } from "./page-downloads.ts";
-import { openField, type OpenField } from "./page-fields.ts";
+import { notesLists, openField, type OpenField } from "./page-fields.ts";
 import { PageFiles } from "./page-files.ts";
 import { Frames } from "./page-frames.ts";
 import { inDots, type InputCall } from "./page-input.ts";
@@ -209,6 +209,8 @@ export interface Made {
 /** A browser as its pages need it. */
 export interface Browser {
   readonly cdp: Cdp;
+  /** runs on a Mac */
+  readonly mac: boolean;
   readonly tabs: Set<Tab>;
   /** what is told as it ends on its own */
   readonly exits: Set<() => void>;
@@ -238,7 +240,7 @@ function loaded(cdp: Cdp, sessionId: string, signal?: AbortSignal): { promise: P
 }
 
 /** What the windows of a page have in common. */
-interface Common { readonly screen: Screen; readonly dialogs: Dialogs }
+interface Common extends Pick<Browser, "mac"> { readonly screen: Screen; readonly dialogs: Dialogs }
 
 /** A window as its page has it, and what a field in it asks for. */
 interface Driven extends PageWindow, Pick<ControlledPage, "file" | "gives"> {
@@ -270,13 +272,14 @@ interface Hears extends Pick<PageEvents, "onFrame" | "onChange"> {
 export class IsFile extends Error {}
 
 /** Lets a page that came run, in front and in the size `first`, and does there what is asked. It tells what it looks like and where it is for as long as it stands in front. */
-function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageView, { onFrame, onChange, onAsk, onDownload, onAct, onClose }: Hears): Driven {
+function drive(cdp: Cdp, came: Came, { screen, dialogs, mac }: Common, first: PageView, { onFrame, onChange, onAsk, onDownload, onAct, onClose }: Hears): Driven {
   const { targetId, sessionId, apart } = came;
   const gone = new AbortController();
   /** Chrome for it and its frames: a call fails at once where it has closed, as Chrome does not answer what comes as it closes. */
   const chrome = { on: cdp.on.bind(cdp), call: async (...given: Parameters<Cdp["call"]>) => { gone.signal.throwIfAborted(); return cdp.call(...given); } };
   const files = new PageFiles(chrome, targetId, (params, on) => does("DOM.setFileInputFiles", params, Infinity, on), () => onChange?.());
   const frames = new Frames(chrome, targetId, sessionId, (on) => {
+    if (mac) notesLists(chrome, on);
     const heard = [
       ...files.hears(on), cdp.on("Page.downloadWillBegin", onDownload, on),
       // the load of the page may never end, and all that it shows may stand in a frame of it
@@ -549,7 +552,8 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
         answer({ result: {} });
         return () => undefined;
       }
-      const answers = method === "Page.handleJavaScriptDialog", left = /^Page\.(?:navigate|reload)/.test(method) && (params["frameId"] ?? targetId) === targetId ? questions.leaves(url, String(params["url"] ?? url)) : undefined;
+      const answers = method === "Page.handleJavaScriptDialog", { frameId = targetId, url: to } = params;
+      const left = /^Page\.(?:navigate|reload)/.test(method) && frameId === targetId ? questions.leaves(url, typeof to === "string" ? to : url) : undefined;
       if (!answers && !left && (method !== "Page.captureScreenshot" || !tools.has(session))) return cdp.forward(method, inDots(method, params, dots()), session, answer);
       // heard to its end though nobody waits for it any more
       let waits = true;
@@ -697,7 +701,7 @@ function drive(cdp: Cdp, came: Came, { screen, dialogs }: Common, first: PageVie
       return (answer["result"] as { value?: unknown }).value;
     },
     screenshot: () => seen({ format: "png" }),
-    opened: () => said(() => openField(frames, view)),
+    opened: () => said(() => openField(frames, view, mac)),
     file: () => files.asked(),
     gives: (id, paths, gone) => files.gives(id, paths, document, gone),
     close: onClose,
@@ -729,7 +733,7 @@ export async function openTab(browser: Browser, { onFrame, onChange, onWindow, o
       for (const window of pages.values()) window.stands(open);
       onChange?.();
     });
-    const common: Common = { screen: made.screen, dialogs };
+    const common: Common = { screen: made.screen, dialogs, mac: browser.mac };
     /** how large the one in front is to be */
     let view = OWN_VIEW;
     /** the files that it began to save since somebody did something there */
