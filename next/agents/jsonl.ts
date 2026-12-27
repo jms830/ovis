@@ -483,10 +483,11 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
   /** A whole read is commonly requested by the list, chat and writing stream in the same second.
    * Keep the parsed result while the exact file revision is unchanged. The revision includes the
    * inode and change times, so replacing a same-sized transcript cannot reuse it. */
-  const wholeReads = new Map<string, { revision: string; promise: Promise<Stretch | null> }>();
-  const revisionOf = async (record: string): Promise<string> => {
+  const wholeReads = new Map<string, { revision: string; size: number; changedAt: number; settled: boolean; promise: Promise<Stretch | null> }>();
+  let wholeReadBytes = 0;
+  const revisionOf = async (record: string): Promise<{ revision: string; size: number; changedAt: number }> => {
     const { dev, ino, size, mtimeNs, ctimeNs } = await stat(record, { bigint: true });
-    return `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+    return { revision: `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`, size: Number(size), changedAt: Math.max(Number(mtimeNs), Number(ctimeNs)) / 1e6 };
   };
   const follow = async (file: FileHandle, size: number, last: Followed | undefined, far: boolean): Promise<Followed> => {
     // nothing new, though its end may be no whole line yet
@@ -517,7 +518,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
       while (window < after && !all.some(({ at }) => at < after)) all = await near(Math.max(0, after - (window *= 4)));
       const lines = standing(all, placeBy, after);
       const next = lines?.filter(({ at }) => at >= Math.max(after, begin));
-      return next ? stretch(next, toldBy, null, all.at(-1)?.end ?? after, await begun(file, begin, next, from)) : null;
+      return next ? selected(stretch(next, toldBy, null, all.at(-1)?.end ?? after, await begun(file, begin, next, from)), lines) : null;
     }
     const end = from.before === undefined ? size : Number(from.before);
     for (let window = WINDOW; ; window *= 4) {
@@ -527,7 +528,7 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
       if (!lines) continue;
       const first = whole ? 0 : closed(lines, toldBy);
       const cut = whole ? null : String(first > 0 ? lines[first - 1]!.end : lines[0]?.at ?? start);
-      const own = lines.slice(first), read = (earlier: Earlier | null): Stretch => stretch(own, toldBy, cut, all.at(-1)?.end ?? start, earlier);
+      const own = lines.slice(first), read = (earlier: Earlier | null): Stretch => selected(stretch(own, toldBy, cut, all.at(-1)?.end ?? start, earlier), lines);
       if (whole) return read(from.files ? NOTHING : null);
       const page = read(null);
       if (page.entries.length >= PAGE) return from.files ? read(await begun(file, begin, own, from)) : page;
@@ -550,17 +551,25 @@ export function jsonlRecords({ of, tell: told, place: placed = () => null, about
       if ("after" in from || from.before !== undefined || from.files) return read(record, from);
       const queued = pending.get(record);
       if (queued) return queued;
-      const next = new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
+      const next = new Promise<void>((resolve) => setImmediate(resolve)).then(async () => {
         pending.delete(record);
-        return revisionOf(record).then(async (revision) => {
-          const cached = wholeReads.get(record);
-          if (cached?.revision === revision) return cached.promise;
-          const promise = read(record);
-          wholeReads.delete(record);
-          wholeReads.set(record, { revision, promise });
-          while (wholeReads.size > FOLLOWED) wholeReads.delete(wholeReads.keys().next().value!);
-          return promise;
-        });
+        const info = await revisionOf(record), cached = wholeReads.get(record);
+        if (cached?.revision === info.revision && (!cached.settled || (Date.now() - info.changedAt >= 2_000))) return cached.promise;
+        if (cached) { wholeReads.delete(record); wholeReadBytes -= cached.size; }
+        if (info.size > KEPT) return read(record);
+        const entry: { revision: string; size: number; changedAt: number; settled: boolean; promise: Promise<Stretch | null> } = { ...info, settled: false, promise: Promise.resolve(null) };
+        entry.promise = read(record).catch((error: unknown) => {
+          if (wholeReads.get(record) === entry) { wholeReads.delete(record); wholeReadBytes -= entry.size; }
+          throw error;
+        }).finally(() => { entry.settled = true; });
+        wholeReads.set(record, entry); wholeReadBytes += entry.size;
+        while (wholeReadBytes > KEPT) {
+          const oldest = wholeReads.keys().next().value as string | undefined;
+          if (oldest === undefined) break;
+          const removed = wholeReads.get(oldest)!;
+          wholeReads.delete(oldest); wholeReadBytes -= removed.size;
+        }
+        return entry.promise;
       });
       pending.set(record, next);
       return next;

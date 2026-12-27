@@ -56,6 +56,18 @@ it("shares a whole read and drops it when the transcript is replaced", async () 
   }
 });
 
+it("does not keep a rejected whole read or a same-sized rewrite", async () => {
+  const file = record(line(said("first")));
+  expect(words((await records.read(file))!.entries)).toEqual(["first"]);
+  writeFileSync(file, readFileSync(file, "utf8").replace("first", "second"));
+  expect(words((await records.read(file))!.entries)).toEqual(["second"]);
+  const missing = record(line(said("missing"))), pending = records.read(missing);
+  rmSync(missing);
+  await expect(pending).rejects.toThrow();
+  writeFileSync(missing, line(said("back")));
+  expect(words((await records.read(missing))!.entries)).toEqual(["back"]);
+});
+
 it("follows a record that grows, and tells a call again once it is answered", async () => {
   const file = record(line(said("go")), line(call("build")));
   const first = (await records.read(file))!;
