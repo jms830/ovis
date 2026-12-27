@@ -2982,37 +2982,53 @@ export const TERMINAL_WAYS: Ways = {
   "a key right behind a composed word goes in behind it, and as the key it is": { on: "chromium", size: { width: 1200, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay"), keys = await page.context().newCDPSession(page);
     const word = async (text: string): Promise<void> => { await keys.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }); await keys.send("Input.insertText", { text }); };
-    // as Codex, which takes a paste whole: a line break in one would send nothing
     terminal.print("\x1b[?2004h$ ");
-    await open(TERMINAL);
-    await shows(page, "$");
-    await page.mouse.click(...await middle(canvas(page)));
-    for (const [text, key] of [["한", "Enter"], ["글", "Backspace"], ["말", "ArrowLeft"], ["끝", "Escape"]] as const) { await word(text); await page.keyboard.press(key); }
-    await until(() => terminal.typed.endsWith("\x1b"));
-    await page.keyboard.type("x");
-    await until(() => terminal.typed.endsWith("x"));
-    equal(terminal.typed, "한\r글\x7f말\x1b[D끝\x1bx");
+    // Codex takes letters that come at once, and an Enter right behind them, for a paste: they go in brackets of their own, and so does its new line
+    for (const [agent, name, said, line] of [["claude", "Claude Code", "해줘", "\x1b\r"], ["codex", "Codex", "\x1b[200~해줘\x1b[201~", "\x1b[200~\r\x1b[201~"]] as const) {
+      pc.change("pay", { agent: { id: agent, name } });
+      await open(TERMINAL);
+      await shows(page, "$");
+      await page.mouse.click(...await middle(canvas(page)));
+      terminal.typed = "";
+      for (const [text, key] of [["한", "Enter"], ["글", "Backspace"], ["말", "ArrowLeft"], ["끝", "Escape"]] as const) { await word(text); await page.keyboard.press(key); }
+      await until(() => terminal.typed.endsWith("\x1b"));
+      await page.keyboard.type("x");
+      await until(() => terminal.typed.endsWith("x"));
+      // syllables that follow each other within some milliseconds are a paste to Codex as well: that hangs on how fast this goes
+      equal(terminal.typed.replaceAll("\x1b[200~", "").replaceAll("\x1b[201~", ""), "한\r글\x7f말\x1b[D끝\x1bx");
+      terminal.typed = "";
+      await word("해줘");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("x");
+      await until(() => terminal.typed.endsWith("x"));
+      await word("해줘");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("y");
+      await until(() => terminal.typed.endsWith("y"));
+      equal(terminal.typed, `${said}\rx${said}${line}y`);
+    }
   } },
 
-  "a tap on a phone is a press on the letter under it for a program that reads the mouse, and nothing for any other": { async walk({ page, pc, open }) {
+  "a tap on a phone is a press on the letter under it for a program that reads the mouse, and nothing for any other": { async walk({ page: first, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.grid = { columns: 40, rows: 20 };
-    terminal.print("first line\r\nand here\r\n");
+    terminal.print("first line\r\nand hQre\r\n");
     await open(TERMINAL);
-    await shows(page, "here");
-    const at = await wordAt(page, "here");
-    await page.touchscreen.tap(...at);
-    // far from the word: Chromium moves a tap close to the cursor to the field that stands there
-    terminal.print(`${MOUSE}\x1b[15;30Hready`);
-    await shows(page, "ready");
-    equal(terminal.typed, "");
-    // two taps at once would mark the word
-    await Bun.sleep(700);
-    await page.touchscreen.tap(...at);
-    await until(() => terminal.typed.endsWith("m"));
-    const [, column, row, again] = /^\p{Cc}\[<0;(\d+);(\d+)M\p{Cc}\[<0;(\d+;\d+)m$/u.exec(terminal.typed) ?? [];
-    ok(column !== undefined, JSON.stringify(terminal.typed));
-    deepEqual([Number(column) >= 5 && Number(column) <= 8 || column, row, again], [true, "2", `${column};${row}`]);
+    // a phone has three points of its own for each of the page
+    const context = await first.context().browser()!.newContext({ viewport: first.viewportSize()!, hasTouch: true, isMobile: true, deviceScaleFactor: 3, locale: "en-US" });
+    try {
+      const page = await context.newPage();
+      await page.goto(first.url());
+      await shows(page, "hQre");
+      await page.touchscreen.tap(...await wordAt(page, "f"));
+      // far from the letter: Chromium moves a tap close to the cursor to the field that stands there
+      terminal.print(`${MOUSE}\x1b[15;30Hready`);
+      await shows(page, "ready");
+      equal(terminal.typed, "");
+      await page.touchscreen.tap(...await wordAt(page, "Q"));
+      await until(() => terminal.typed.endsWith("m"));
+      equal(terminal.typed, "\x1b[<0;6;2M\x1b[<0;6;2m");
+    } finally { await context.close(); }
   } },
 
   "a file goes into a terminal as one word whatever it is called, and one with a line break in its name not at all": { async walk({ page, pc, open }) {
@@ -3023,8 +3039,10 @@ export const TERMINAL_WAYS: Ways = {
     // the line break would be an Enter behind a command that nobody typed
     await picker.setInputFiles(file("a\nrm -r b.txt"));
     await see(page.getByText("The file did not arrive"));
-    await picker.setInputFiles(file("it's $(here) & there.txt"));
+    const bytes = Buffer.from(Array.from({ length: 256 }, (_, at) => at));
+    await picker.setInputFiles({ ...file("it's $(here) & there.txt"), buffer: bytes });
     await until(() => terminal.typed !== "");
+    ok(pc.uploaded.equals(bytes), "another file arrived");
     equal(terminal.typed, "'/shop/.ovis/it'\\''s $(here) & there.txt' ");
   } },
 
@@ -3075,12 +3093,22 @@ export const TERMINAL_WAYS: Ways = {
     terminal.print("\r\nThe word of the day? ");
     await shows(page, "of the day?");
     await line("harbour-7", false);
+    // and in words that everybody does
+    terminal.print("\r\n[sudo] password for me: ");
+    const hidden = page.getByLabel("Password or PIN");
+    await hidden.fill("lantern-9");
+    await hidden.press("Enter");
+    await until(() => terminal.typed.endsWith("lantern-9\r"));
     terminal.print("\r\n$ ");
+    await gone(hidden);
+    await tap(canvas(page));
     await line("git status", true);
     await until(async () => (await stored()).includes("git status"));
-    ok(!(await stored()).includes("harbour-7"), "what the terminal hid is kept");
+    ok(!/harbour-7|lantern-9/.test(await stored()), "what the terminal hid is kept");
     terminal.print("\r\n$ ");
     await tap(sent);
+    await see(page.getByRole("button", { name: "git status", exact: true }));
+    equal(await page.getByText(/harbour-7|lantern-9/).count(), 0);
     terminal.typed = "";
     await tap(page.getByRole("button", { name: "git status", exact: true }));
     // it is there to be looked at first, and has run nothing
