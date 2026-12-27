@@ -1934,9 +1934,13 @@ export const WAYS: Ways = {
     pc.gone("question:q1");
     await open();
     await box(page).fill("before");
+    // it hears of the PC, so there is a connection to cut
+    pc.change("pay", { title: "It is here" });
+    await see(page.getByText("It is here"));
     pc.off = true;
     pc.cut();
-    await see(page.locator(".connection").getByText(/No answer/));
+    // told only once it was gone for some seconds
+    await page.locator(".connection").getByText(/No answer/).waitFor({ timeout: 15_000 });
     await box(page).fill("before and meanwhile");
     pc.off = false;
     // what the PC says next is here: the connection is back
@@ -1949,6 +1953,8 @@ export const WAYS: Ways = {
     await box(page).fill("before, meanwhile and after");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await until(() => pc.typed.length > 0);
+    // nor once more a moment later
+    await Bun.sleep(1_000);
     deepEqual(pc.typed, ["pay gets before, meanwhile and after"]);
   } },
 
