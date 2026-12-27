@@ -56,12 +56,23 @@ it("rejects missing targets without creating a replacement tab or pane", () =>
     expect((await sessionSnapshot()).panes.map(pane => pane.pane_id)).toEqual(["t1"]);
   }));
 
-it("refuses tab and split requests after another app takes the layout, before starting a shell", () =>
-  workspace(async ({ sdk, app, core }) => {
+it("refuses a split after another app takes the layout, before starting a shell", () =>
+  workspace(async ({ app, core }) => {
     core.docs.set("herdr-app", { value: { spaces: [] }, version: 1 });
     await expect(app.panes.splitPane("t1", "right")).rejects.toMatchObject({ code: "unsupported" });
-    await expect(sdk.workspaces.createTab("w")).rejects.toMatchObject({ kind: "unsupported" });
     expect((await sessionSnapshot()).panes.map(pane => pane.pane_id)).toEqual(["t1"]);
+    expect(core.herdrAppWrites).toEqual([]);
+  }));
+
+it("adds app and SDK tabs by label after another app takes the layout, writing no layout document", () =>
+  workspace(async ({ sdk, app, core }) => {
+    core.docs.set("herdr-app", { value: { spaces: [{ id: "w", name: "Home", tabs: [{ id: "original", layout: "t1" }] }] }, version: 1 });
+    const user = await app.workspaces.createTab({ workspace_id: "w", label: "logs" });
+    const agent = await sdk.workspaces.createTab("w", { label: "build" });
+    const shown = await sessionSnapshot();
+    expect(shown.panes.filter(pane => pane.workspace_id === "w").map(pane => pane.pane_id).sort()).toEqual(["t1", user.pane_id, agent.pane_id].sort());
+    expect(shown.tabs[0]?.tab_id).toBe("original");
+    expect(core.docs.get("ovis-layout")).toBeUndefined();
     expect(core.herdrAppWrites).toEqual([]);
   }));
 
