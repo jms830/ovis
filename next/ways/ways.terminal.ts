@@ -668,6 +668,8 @@ export const TERMINAL_WAYS: Ways = {
     pc.gone("question:q1");
     const terminal = pc.terminal("pay"), drop = page.getByRole("button", { name: "Drop" });
     terminal.print("$ ");
+    // the moment in which it takes no press lasts until this says that it is over
+    await page.addInitScript(() => addEventListener("animationstart", ({ target }) => { if ((target as Element).closest("[data-notice]")) for (const one of (target as Element).getAnimations()) one.pause(); }, true));
     await open(TERMINAL);
     await until(async () => { await page.clock.runFor(100); return (await face(page).textContent())!.includes("$"); });
     await tap(canvas(page));
@@ -678,9 +680,11 @@ export const TERMINAL_WAYS: Ways = {
     pc.off = false;
     await until(async () => { await page.clock.runFor(50); return await drop.count() > 0; });
     const { x, y, width, height } = (await drop.boundingBox())!, press = (): Promise<void> => page.touchscreen.tap(x + width / 2, y + height / 2);
+    await until(() => drop.evaluate((drop) => getComputedStyle(drop).pointerEvents === "none" && drop.getAnimations().every(({ playState }) => playState === "paused")));
     await press();
-    await see(drop);
     await page.clock.runFor(600);
+    ok(await drop.isVisible());
+    await drop.evaluate((drop) => { for (const one of drop.getAnimations()) one.finish(); });
     await press();
     await until(async () => { await page.clock.runFor(50); return await drop.count() === 0; });
     equal(terminal.typed, "");
