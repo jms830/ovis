@@ -43,14 +43,14 @@ const asksOf = ({ joining, returning }: Asks): Ask[] => [
 const mayAnswer = (pcs: readonly PcView[]): boolean => { const own = ownOf(pcs); return isOn(own) ? !own.watch : pcs.some((pc) => isOn(pc) && !pc.watch); };
 
 /** Who asks to be let in, over whatever is open, one at a time. One that is being answered stays until that is over, whoever else comes. */
-export function AsksCard({ pcs }: { pcs: readonly PcView[] }) {
-  const asks = useAsks(), all = asksOf(asks), [gone, setGone] = useState<readonly string[]>([]), [held, setHeld] = useState<Ask | null>(null), waiting = mayAnswer(pcs) ? all.filter(({ name }) => !gone.includes(name)) : [];
+export function AsksCard({ pcs }: { /** None where no PC is known yet: a person's own sign-in alone is asked there then. */ pcs: readonly PcView[] | null }) {
+  const asks = useAsks(), all = asksOf(asks), [gone, setGone] = useState<readonly string[]>([]), [held, setHeld] = useState<Ask | null>(null), waiting = pcs === null || mayAnswer(pcs) ? all.filter(({ name }) => !gone.includes(name)) : [];
   // of what somebody else was asked nothing stays, though its answer is still on its way
   const ask = held && (held.as === undefined || asks.as === undefined || held.as === asks.as) ? held : waiting[0], others = waiting.filter(({ name }) => name !== ask?.name).length;
-  return ask ? createPortal(<One key={ask.name} ask={ask} others={others} waits={held !== null && ask !== held} holds={(yes) => setHeld(yes ? ask : null)} done={() => setGone((names) => [...names, ask.name])} />, document.body) : null;
+  return ask ? createPortal(<One key={ask.name} ask={ask} others={others} waits={held !== null && ask !== held} leaves={pcs !== null} holds={(yes) => setHeld(yes ? ask : null)} done={() => setGone((names) => [...names, ask.name])} />, document.body) : null;
 }
 
-function One({ ask, others, waits, holds, done }: { ask: Ask; others: number; /** An answer that somebody gave before is still on its way: one at a time. */ waits: boolean; holds: (yes: boolean) => void; done: () => void }) {
+function One({ ask, others, waits, leaves, holds, done }: { ask: Ask; others: number; /** An answer that somebody gave before is still on its way: one at a time. */ waits: boolean; /** To sign in anew is on another page. */ leaves: boolean; holds: (yes: boolean) => void; done: () => void }) {
   const [answers, setAnswers] = useState(false), busy = answers || waits, [why, setWhy] = useState<keyof typeof w.why | null>(null), [ended, setEnded] = useState(false);
   useNow(5_000);
   const over = ended || (ask.until !== undefined && Date.now() > ask.until), minutes = ask.until === undefined ? 0 : Math.min(10, Math.max(1, Math.ceil((ask.until - Date.now()) / 60_000)));
@@ -106,7 +106,7 @@ function One({ ask, others, waits, holds, done }: { ask: Ask; others: number; /*
           {why && <p role="alert" className="mt-1 text-xs/normal text-blocked">{w.why[why]}</p>}
         </div>
         <footer className="flex flex-none flex-wrap items-center justify-end gap-2 border-t border-hair px-4 py-3">
-          {(why === "old_sign_in" || why === "other_sign_in") && <a className={`${BTN} mr-auto`} href={ACCOUNT} onClick={() => wantSignIn(true)}>{w.signIn}</a>}
+          {(why === "old_sign_in" || why === "other_sign_in") && <a className={`${BTN} mr-auto`} href={ACCOUNT} onClick={(event) => { if (!leaves) event.preventDefault(); wantSignIn(true); }}>{w.signIn}</a>}
           <button type="button" className={BTN} disabled={busy} onClick={(event) => press(event, () => void answer(false))}>{w.no}</button>
           {!over && <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={(event) => press(event, () => void answer(true))}>{busy ? w.busy : ask.yes}</button>}
         </footer>
