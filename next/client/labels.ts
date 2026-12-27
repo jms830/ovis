@@ -29,14 +29,14 @@ export function freeIn(text: string): () => number {
 /** What somebody wrote, with what goes along. */
 interface Words { text: string; files: readonly File[]; pictures?: Pictures | undefined }
 /** `next` as it can stand beside `one`: its pictures have numbers that nothing else there has. */
-export function numberedBeside({ text, pictures: there }: Pick<Words, "text" | "pictures">, next: Words): Words & { pictures: Pictures } {
+export function numberedBeside({ text, pictures: there }: Pick<Words, "text" | "pictures">, next: Words, /** Has numbers that no new one may be, either. */ also = ""): Words & { pictures: Pictures } {
   const pictures = standing(next.text, next.pictures), taken = new Set(labelsIn(text).map(({ n }) => n));
   if (![...pictures].some(([n, file]) => taken.has(n) && there?.get(n) !== file)) return { ...next, pictures };
-  const free = freeIn(`${text}${next.text}`), anew = new Map([...pictures.keys()].map((old) => [old, free()]));
+  const free = freeIn(`${text}${next.text}${also}`), anew = new Map([...pictures.keys()].map((old) => [old, free()]));
   return { ...next, text: next.text.replace(/\[Image #(\d{1,6})\]/g, (whole, old: string) => anew.has(Number(old)) ? labelOf(anew.get(Number(old))!) : whole), pictures: new Map([...pictures].map(([old, file]) => [anew.get(old)!, file])) };
 }
 /** `one`, whose pictures give way to what `next` only names, as in a quote: that is no picture of it. */
-const beside = (one: Words, next: Words): Words & { pictures: Pictures } => numberedBeside({ text: labelsIn(next.text).filter(({ n }) => !next.pictures?.has(n)).map(({ n }) => labelOf(n)).join("") }, one);
+const beside = (one: Words, next: Words): Words & { pictures: Pictures } => numberedBeside({ text: labelsIn(next.text).filter(({ n }) => !next.pictures?.has(n)).map(({ n }) => labelOf(n)).join("") }, one, next.text);
 /** `next` between `before` and `after`, which have `pictures`. */
 export function between(before: string, after: string, pictures: Pictures, next: Omit<Words, "files">): { before: string; text: string; after: string; pictures: Pictures } {
   const all = beside({ text: `${before}\0${after}`, files: [], pictures }, { ...next, files: [] }), put = numberedBeside(all, { ...next, files: [] }), [first = "", last = ""] = all.text.split("\0");

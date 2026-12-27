@@ -2995,8 +2995,9 @@ export const WAYS: Ways = {
     await box.evaluate((field) => { const given = new DataTransfer(); given.setData("text/plain", "as in [Image #1]"); field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: given, bubbles: true, cancelable: true })); });
     await has("/model [Image #2] as in [Image #1]", "[Image #2]u.png", "notes.txt");
     // words from elsewhere that name it have no picture
-    await key("ControlOrMeta+a");
+    await key("ControlOrMeta+a", "Backspace");
     await picks("w.png");
+    await has("[Image #1] ", "[Image #1]w.png", "notes.txt");
     await key("ControlOrMeta+a");
     await box.evaluate((field) => { const given = new DataTransfer(); given.setData("text/plain", "not [Image #1]"); if (field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: given, bubbles: true, cancelable: true }))) document.execCommand("insertText", false, "not [Image #1]"); });
     await has("not [Image #1]", "notes.txt");
