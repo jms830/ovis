@@ -261,6 +261,8 @@ export function attachTouch(box: HTMLElement, view: TerminalView, does: TouchDoe
 
   const over = new AbortController(), { signal } = over;
   for (const [type, listener] of [["touchstart", start], ["touchmove", moved], ["touchend", lifted], ["touchcancel", lifted]] as const) box.addEventListener(type, listener, { passive: false, signal });
+  // the browser moves a tap to the nearest thing one can type in, which stands on the cursor: under a finger it is not there (terminal.css). The menu of a mouse needs it
+  box.addEventListener("pointerdown", ({ pointerType }) => { box.toggleAttribute("data-finger", pointerType !== "mouse"); }, { capture: true, signal });
   // one beside the box ends what one in it does
   document.addEventListener("touchstart", ({ target }) => { if (!isOurs(target)) cancel(); }, { capture: true, passive: true, signal });
   document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); }, { signal });

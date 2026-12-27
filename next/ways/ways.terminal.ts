@@ -1763,6 +1763,13 @@ export const TERMINAL_WAYS: Ways = {
       // the second of two within half a second marks a word
       await Bun.sleep(600);
     }
+    // the menu of a mouse has the field to paste into
+    const [atX, atY] = await drawnAt(page, "A".repeat(12)), field = page.locator("textarea.xterm-helper-textarea"), hits = (): Promise<string> => field.evaluate((field) => getComputedStyle(field).pointerEvents);
+    equal(await hits(), "none");
+    await page.mouse.move(atX, atY);
+    await page.mouse.down({ button: "right" });
+    equal(await hits(), "auto");
+    await page.mouse.up({ button: "right" });
   } },
 
   "two taps paste where somebody chose that, and what the keys and the field were used for is counted": { async walk({ page, pc, open }) {
