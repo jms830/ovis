@@ -1,11 +1,42 @@
+import { Database } from "bun:sqlite";
 import { expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { records } from "../../../next/agents/opencode/records.ts";
 import { heldBy } from "./next-held.ts";
 
 /** The two stores belong only to the child. No terminal or server of the developer is used. */
 const linux = it.skipIf(process.platform !== "linux");
+linux("an OpenCode report selects its row in the private TUI or service database, never a missing or duplicate row", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-foreground-")), host = join(dir, "service.db"), data = join(dir, "data"), own = join(data, "opencode", "opencode.db");
+  const before = process.env["OPENCODE_DB"];
+  mkdirSync(join(data, "opencode"), { recursive: true });
+  const child = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 15000)"], { env: { HOME: dir, XDG_DATA_HOME: data } });
+  try {
+    process.env["OPENCODE_DB"] = host;
+    const running = { folder: "/shop", processes: [{ pid: child.pid, argv: ["opencode"] }], session: null };
+    const read = (id: string) => heldBy("opencode", "p", { ...running, report: { agent: "opencode", source: "herdr:opencode", kind: "id", value: id } }, "herdr", true);
+    expect(await read("ses_a")).toBeNull();
+    for (const [path, id] of [[own, "ses_a"], [host, "ses_b"]] as const) {
+      using db = new Database(path);
+      db.run("CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT, parent_id TEXT, time_updated INTEGER, revert TEXT)");
+      db.run("INSERT INTO session_v2 (id, directory) VALUES (?, '/shop'), ('ses_copy', '/shop')", [id]);
+      db.run("CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, data TEXT)");
+      db.run("INSERT INTO session_message VALUES ('msg_a', ?, 'user', 1, ?)", [id, JSON.stringify({ text: id })]);
+    }
+    expect(await read("ses_a")).toBe(`${own}#ses_a`);
+    expect(await read("ses_b")).toBe(`${host}#ses_b`);
+    expect(await read("ses_copy")).toBeNull();
+    expect(await read("ses_missing")).toBeNull();
+    expect(await records.of(running)).toContain(`${own}#ses_a`);
+    expect((await records.read(await read("ses_a") as string))!.entries).toMatchObject([{ type: "user", text: "ses_a" }]);
+  } finally {
+    if (before === undefined) delete process.env["OPENCODE_DB"]; else process.env["OPENCODE_DB"] = before;
+    child.kill(); await child.exited; rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 linux("the live Claude session overrides a stale hook and follows the process across a resume", async () => {
   const dir = mkdtempSync(join(tmpdir(), "claude-foreground-"));
   const child = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 15000)"], { env: { HOME: dir, CLAUDE_CONFIG_DIR: dir } });

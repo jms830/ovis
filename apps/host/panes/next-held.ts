@@ -1,5 +1,6 @@
 import { basename, dirname, join } from "node:path";
 import type { Claim } from "../../../next/agents/agent.ts";
+import { selected as opencodeRecord } from "../../../next/agents/opencode/records.ts";
 import type { Running, Runtime } from "../../../next/server/runtime.ts";
 import { userHome } from "../../../packages/protocol/user-home.ts";
 import { claudeForegroundSession, defaultClaudeConfigDir, isClaudeProcess, ownedClaudeFile, processClaudeConfigDir, SESSION_ID } from "../agents/claude/claude-sessions.ts";
@@ -12,7 +13,7 @@ import { resolveGrokSession } from "../agents/grok/grok-store.ts";
 import { defaultHermesHome, hermesBreadcrumbSession, hermesDbPath, hermesTerminal, isHermesProcess, processHermesHome } from "../agents/hermes/hermes.ts";
 import { omoCrowded, omoHeldRecord } from "../agents/omo/omo.ts";
 import { ompHeldOpen, ompPaneRoute, ompRouteOwns, ompRouteStore, ompRouteTranscript } from "../agents/omp/omp.ts";
-import { opencodeDatabasePath, opencodeSessionOnScreen } from "../agents/opencode/opencode.ts";
+import { opencodeSessionOnScreen } from "../agents/opencode/opencode.ts";
 import { piTranscriptPath } from "../agents/pi/pi.ts";
 import { viewerSelection } from "../approvals/codex-selection.ts";
 import { launchFolder } from "../approvals/codex-server-wire.ts";
@@ -123,9 +124,8 @@ const readers: Readonly<Record<string, Reader>> = {
     // The core exposes the TUI's plugin report through the host. Its
     // "last seen" session, or just a title shared by several tabs, is a hint.
     const report = running.report ?? (kind === "herdr-core" ? (await agentGet(pane).catch(() => null))?.agent_session : null);
-    const id = opencodeSessionOnScreen({ agent_session: report ?? null }), db = opencodeDatabasePath();
-    if (id && db) return `${db}#${id}`;
-    return;
+    const id = opencodeSessionOnScreen({ agent_session: report ?? null });
+    return id ? opencodeRecord(running, id) : undefined;
   },
 };
 
