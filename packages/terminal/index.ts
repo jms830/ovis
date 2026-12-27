@@ -59,7 +59,7 @@ export type Range = TouchSelectionRange;
 export type Handles = TouchSelectionHandles;
 export type Colors = RendererTheme;
 export type Reads = Place;
-/** So many letters of what somebody read are kept while they are elsewhere. */
+/** So many letters of what somebody read, and of what is before that, are kept while they are elsewhere. */
 const READING_MOST = 2_000;
 export type Link = { url: string } | { file: string };
 
@@ -493,7 +493,7 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       });
     })),
     /** what somebody reads who has scrolled up; null for who follows the newest line */
-    reading: (): Reads | null => { const place = term.reads(); return place && { ...place, letters: place.letters.slice(0, READING_MOST) }; },
+    reading: (): Reads | null => { const place = term.reads(); return place && { ...place, letters: place.letters.slice(0, READING_MOST), before: place.before.slice(-READING_MOST) }; },
     write: (bytes: Uint8Array): Promise<void> => inTurn(() => new Promise((done) => term.write(bytes, done))),
     /**
      * The screen it has now, without its old lines and its pictures, for another one to show. null with none, and where it ends with
