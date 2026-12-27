@@ -13,7 +13,7 @@ import { search } from "./search.ts";
  * A pane's terminal, and the record that agrees with it, where one does; `sure` unless it only did a
  * moment ago, or a fork of it has more of what is there: words said just now, or the pane has gone on in that one.
  */
-export interface Found { disputed?: true; /** A page that can stay for a moment, never read further. */ held?: string; terminal: string; folder: string; processes: Running["processes"]; agent: Agent | undefined; /** Names the program that runs, where that can be told. */ program: string | undefined; /** Nobody has said anything in it yet, so no record is its own. */ unsaid?: true; /** What the conversation that nothing is written of yet will be called, where its program proves which one it has begun. */ begun?: string; chat: { conversation: string; records: Records; record: string; sure: boolean; /** The terminal shows something of it now. */ agrees: boolean } | null }
+export interface Found { disputed?: true; /** The one that the lowest lines speak for, where others account for the screen too. */ likely?: string; /** A page that can stay for a moment, never read further. */ held?: string; terminal: string; folder: string; processes: Running["processes"]; agent: Agent | undefined; /** Names the program that runs, where that can be told. */ program: string | undefined; /** Nobody has said anything in it yet, so no record is its own. */ unsaid?: true; /** What the conversation that nothing is written of yet will be called, where its program proves which one it has begun. */ begun?: string; chat: { conversation: string; records: Records; record: string; sure: boolean; /** The terminal shows something of it now. */ agrees: boolean } | null }
 
 interface Shown { records: Records; record: string }
 export interface From { conversation?: string | undefined; before?: string | undefined; after?: string | undefined; /** Nobody looks on. */ once?: boolean }
@@ -97,7 +97,7 @@ export class Chats {
       }
       return { ...here, ...begun && { begun, ...!agent.fails?.(endOf(terminal)) && { unsaid: true as const } }, chat: record ? { conversation: as ?? nameOf(record), records, record, agrees: true, sure: true } : null };
     }
-    const disputed = (): Found => {
+    const disputed = (likely?: string): Found => {
       // Keep a proven page still for a moment, never read from it again.
       // A previous text match is context only, never an authorization.
       const proven = same ? last.proven : undefined;
@@ -108,7 +108,7 @@ export class Chats {
         this.#known.set(pane, { ...now, record, sure: false, mark: "", ...proven !== undefined && { proven }, ...same && last.as && { as: last.as } });
       }
       return {
-        ...here, disputed: true,
+        ...here, disputed: true, ...likely !== undefined && { likely },
         ...!record && agent.unsaid?.(terminal) != null && { unsaid: true as const },
         ...record && proven !== undefined && { held: last?.as ?? nameOf(record) },
         chat: record && proven === undefined ? { conversation: nameOf(record), records, record, agrees: false, sure: false } : null,
@@ -149,7 +149,7 @@ export class Chats {
     // Another pane can go on quoting for much longer than the interval between
     // two looks. Neither elapsed time nor which file was written last breaks a tie.
     const elsewhere = shown && shown !== known && [...this.#known].some(([other, one]) => other !== pane && one.record === shown && one.agent === agent.id);
-    if (found.conflict || elsewhere) return disputed();
+    if (found.conflict || elsewhere) return disputed(shown && !elsewhere && !awaits && !found.ahead ? nameOf(shown) : undefined);
     const sameTurn = inTurn && !awaits && status !== "unknown" && last?.mark === mark;
     const record = shown ?? (sameTurn || (inTurn && last?.busy && just) ? known : undefined);
     const agreed = shown !== undefined && !awaits && !found.ahead, sure = agreed || (sameTurn && record === known && last?.sure === true);
@@ -223,13 +223,12 @@ export class Chats {
     // An unnamed action on an unproven pane follows the terminal's ordinary
     // path. A prior proof still protects an unnamed action from a switch.
     if (conversation == null && !before?.proven && !check.program) return !(await this.runtime.state(pane))?.agent;
-    const { agent, program, processes, chat, disputed, begun, held } = await this.find(pane, said, true);
+    const { agent, program, processes, chat, disputed, likely, begun, held } = await this.find(pane, said, true);
     if (!agent || (check.program && program !== check.program)) return true;
     if (conversation == null && !before?.proven && !check.program) return false;
     const current = this.#known.get(pane);
     for (const at of [before, current]) if (at && (agent.id !== at.agent || processes[0]?.pid !== at.pid)) return true;
     const selected = chat?.sure ? chat.conversation : begun;
-    const shown = chat?.conversation ?? begun;
     if (!conversation) {
       if (held && !check.stopping) return true;
       // A screen without a record is still its own terminal. Do not adopt a
@@ -242,11 +241,9 @@ export class Chats {
     // no text to deliver and still requires the very same foreground process.
     if (check.stopping && disputed && before?.pid !== undefined && current?.proven !== undefined &&
       current.record === before.record && held === conversation && !current.sure && !current.begun) return false;
-    // A disputed text match is missing proof, not proof of another record.
-    // Only a positive selection or a still-sure cached selection blocks an
-    // explicitly named action.
-    return (disputed && conversation !== undefined && said.length > 0) || (shown !== undefined && shown !== conversation)
-      || (current?.sure === true && this.selection(pane) !== conversation);
+    // What names a conversation goes only where something says that this one is open: its proof, its words, or, where
+    // several account for the screen, that the lowest lines are its own.
+    return (selected ?? likely) !== conversation || (current?.sure === true && this.selection(pane) !== conversation);
   }
 
   /** The model that its record says it runs, and which conversation that is; null where it is not certain that this is its own. */
