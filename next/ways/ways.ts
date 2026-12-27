@@ -10900,7 +10900,7 @@ Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.
     await field.fill(text);
     await send.click();
     await see(page.locator(".composer").getByText(/Typed, but nothing shows/));
-    equal(await field.inputValue(), text);
+    await until(async () => await field.inputValue() === text);
     await page.reload();
     await until(async () => await field.inputValue() === text);
     equal(pc.typed.length, 0);

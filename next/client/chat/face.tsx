@@ -115,7 +115,7 @@ export function Chat({ pc, pane, outbox, drafts, front, behind, covered, offer }
   // Keep unsent words ahead of anything written since. An uncertain receipt after Enter is never a new draft.
   const [lacks, setLacks] = useState<string | null>(null), lost = sent.some((one) => one.what.kind === "message" && isOpen(one)) ? [] : sent.flatMap(({ request, what, state, why, noEnter }) => {
     if (what.kind !== "message") return [];
-    const refused = state === "refused" && (why === "not_installed" || why === "signed_out" || why === "linked" || why === "conversation" || (what.begun && why === "no_agent"));
+    const refused = state === "refused" && (why === "not_installed" || why === "signed_out" || why === "linked" || (what.begun && (why === "conversation" || why === "no_agent")));
     return refused || (state === "unclear" && noEnter) ? [{ request, text: what.text }] : [];
   });
   const opened = useOpened((pane.handed ?? pane.page) !== undefined);
