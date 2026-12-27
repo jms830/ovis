@@ -136,7 +136,7 @@ it("rejects the last write if the foreground program has gone or changed, even w
   try {
     const chats = new Chats(t.runtime);
     t.prove(t.a);
-    const { conversation } = (await chats.find("p")).chat!, before = t.runtime.state;
+    const { conversation } = (await chats.find("p")).chat!, before = async (pane: string) => t.runtime.state(pane);
     t.runtime.state = async () => null;
     expect(await chats.hasLeft("p", conversation!)).toBe(true);
     t.runtime.state = async () => ({ agent: "dsh-tui", status: "idle", mark: "", since: null });
@@ -246,7 +246,7 @@ for (const agent of agents) it(`${agent.id}: the first message belongs only to t
     try {
       const chats = new Chats(t.runtime), talk = new Talk(t.runtime, new Questions(t.runtime, chats), chats, new Receipts(null), new Turns());
       t.prove({ begun: t.a });
-      const screen = t.runtime.screen;
+      const screen = async (pane: string) => t.runtime.screen(pane);
       let looks = 0;
       t.runtime.screen = async (pane) => {
         if (++looks === 1 && change === "conversation") t.prove({ begun: t.b });
