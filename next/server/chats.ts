@@ -81,8 +81,8 @@ export class Chats {
     // text fallback available. Readers return null only for a positive conflict.
     const told = beside ? undefined : await ownerOf(agent, records, running, fresh).catch(() => undefined);
     // Where the screen says that nobody has spoken yet, the one before is over, also in the moment in which nothing proves the
-    // new one. Codex opens its record with the first words, and until then only that of the one before is open
-    const isNew = !beside && (told == null || (agent.id === "codex" && typeof told === "string")) && agent.unsaid?.(terminal) != null, proof = isNew ? undefined : told;
+    // new one, or in which its program still names the one before
+    const isNew = !beside && (told == null || (agent.namesLate && typeof told === "string")) && agent.unsaid?.(terminal) != null, proof = isNew ? undefined : told;
     if (isNew && (this.#known.get(pane)?.order ?? 0) < order) { this.#known.delete(pane); this.#pages.delete(pane); this.#still.delete(pane); }
     const last = beside || isNew ? undefined : this.#known.get(pane);
     const same = last?.agent === agent.id && last.pid === pid, known = same ? last.record : undefined;

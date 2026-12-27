@@ -46,9 +46,9 @@ it("knows a conversation that nobody has begun, also under what is left of anoth
 });
 
 it("lets go of the conversation before as soon as the screen says that a new one has begun, whatever is proven then", async () => {
-  // Codex still has only the record of the one before open. Of Pi nothing is proven for a while, or two things are
-  const starts = { codex: " >_ OpenAI Codex (v0.180.0)\n\n› Ask Codex to do anything\n\n  gpt-6 · /shop", pi: `✓ New session started\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n/shop\n0.0%/200k (auto)` };
-  for (const [id, then] of [["codex", "/tmp/old.jsonl"], ["pi", undefined], ["pi", null]] as const) {
+  // Codex still has only the record of the one before open, and OpenCode names that one. Of Pi nothing is proven for a while, or two things are
+  const starts = { opencode: `  ▀▀▀▀ █▀▀▀ ▀▀▀▀\n\n  ┃\n  ┃  Ask anything… "Fix a TODO in the codebase"\n  ┃\n  ┃  Build · Stub\n  ╹${"▀".repeat(20)}`, codex: " >_ OpenAI Codex (v0.180.0)\n\n› Ask Codex to do anything\n\n  gpt-6 · /shop", pi: `✓ New session started\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n/shop\n0.0%/200k (auto)` };
+  for (const [id, then] of [["codex", "/tmp/old.jsonl"], ["opencode", "/tmp/old.jsonl"], ["pi", undefined], ["pi", null]] as const) {
     const agent = agentOf(id)!, original = agent.records!, words = ["Look at the login page", "It has two forms now"];
     Object.assign(agent, { records: { of: async () => ["/tmp/old.jsonl"], mark: async () => "1", read: async () => ({ entries: words.map((text, at) => ({ type: "text" as const, id: String(at), at: null, text })), shown: words, before: null, after: "2" }) } });
     try {
