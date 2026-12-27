@@ -458,7 +458,7 @@ export const MENU_WAYS: Ways = {
 
   "whoever chose a worktree in a menu is not asked once more what it is to be, and whoever comes for a new tab still is": { ...PC, async walk({ page, pc, open }) {
     withTrees(pc);
-    await open("/next/pane/pay");
+    await open("/pane/pay");
     const checkout = row(page, "workspace", "|checkout"), form = page.getByRole("dialog"), choices = form.getByRole("group", { name: "Worktree" });
     for (const [name, title] of [["New worktree", "New worktree · checkout-api"], ["Open worktree…", "Open worktree · checkout-api"]] as const) {
       await menuOf(page, checkout);
@@ -467,7 +467,7 @@ export const MENU_WAYS: Ways = {
       equal(await choices.count(), 0);
       equal(await form.getByRole("button", { name: "New tab", exact: true }).count(), 0);
       await out(page);
-      equal(new URL(page.url()).pathname, "/next/pane/pay");
+      equal(new URL(page.url()).pathname, "/pane/pay");
     }
     // by a new tab all three are there, also once one of the others was chosen
     await menuOf(page, row(page, "tab", "pay-tab"));
@@ -479,7 +479,7 @@ export const MENU_WAYS: Ways = {
     }
     await out(page);
     // an address that somebody kept opens as before
-    await open("/next/new/checkout/worktree");
+    await open("/new/checkout/worktree");
     await see(make(page));
     equal(await choices.count(), 0);
   } },
