@@ -22,6 +22,7 @@ import { relayResourceUrl, serveRelayResources } from "./resources.ts";
 import { isEventStream, RelayEventSource, RelayWebSocket } from "./relayStreams.ts";
 import { knownSize, method, target, tooLarge } from "./relayRequest.ts";
 import { untilClosed } from "./transport/untilClosed.ts";
+import { deferred, networkInformation, type NetworkInformationLike } from "./transport/helpers.ts";
 
 export { RelayEventSource, RelayWebSocket, SSE_BUFFER_LIMIT } from "./relayStreams.ts";
 import { startWakeDetector, type WakeDetector } from "../../../../packages/mux/relay-wake.ts";
@@ -70,24 +71,11 @@ export const NETWORK_REPROBE_MIN_MS = 10_000;
 /** One lane of a transport's probes of the PC's direct carriers (upgrade): its Tailscale carriers or its LAN ones. */
 interface ProbeLane { readonly tailnet: boolean; running: boolean; probedAt: number; reprobe: boolean; cancel: (() => void) | undefined }
 
-interface NetworkInformationLike extends EventTarget { readonly type?: string }
-
-function networkInformation(): NetworkInformationLike | undefined {
-  return (globalThis.navigator as { connection?: NetworkInformationLike } | undefined)?.connection;
-}
-
 
 /** A direct carrier admitted beside the relay for an upgrade, and how its close is told to the attempt that adopts it. */
 interface AdmittedBeside { readonly channel: RelayChannel; bind(onClose: (error: Error) => void): void }
 /** One attempt `opening` runs: its abort, whether the page was hidden, and whether it is waiting on PC approval. */
 interface Attempt { readonly abort: AbortController; hidden: boolean; waiting?: boolean }
-
-function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void; readonly reject: (error: unknown) => void } {
-  let resolve = (): void => {};
-  let reject = (_error: unknown): void => {};
-  const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
-  return { promise, resolve, reject };
-}
 
 type Opening = ReturnType<typeof deferred>;
 
