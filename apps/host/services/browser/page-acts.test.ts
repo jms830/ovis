@@ -44,6 +44,17 @@ it("tells nobody how many letters come one by one", () => {
   expect(all.all.map(({ kind }) => kind)).toEqual(["type", "click", "type"]);
 });
 
+it("tells nobody of the letters in a secret field that grows with them, and tells where the next one comes to nothing", () => {
+  const { all } = acts(), letter = (width: number): void => { const act = all.begins("type", true); act.knows({ box: { x: 0, y: 0, width, height: .1 }, secret: true }); act.ends("done"); };
+  for (const width of [.1, .2, .3]) letter(width);
+  const first = { n: 1, kind: "type", at: 0, box: { x: 0, y: 0, width: .1, height: .1 }, secret: true } as const;
+  expect(all.all).toEqual([{ ...first, ends: "done" }]);
+  const last = all.begins("type");
+  last.knows({ secret: true, chars: 1 });
+  last.ends("failed", "covered");
+  expect(all.all).toEqual([{ ...first, ends: "failed", why: "covered" }]);
+});
+
 it("tells of a secret field where it is and no more, whatever is known of the act, and whenever that it is one", () => {
   const { all } = acts(), box = { x: .1, y: .2, width: .3, height: .1 }, bare = { kind: "type", at: 0, box, front: "page", document: "d1", ends: "done", secret: true } as const;
   const more = { box, front: "page", document: "d1", name: "Password", chars: 7, across: 1, down: 2, seen: [box] };

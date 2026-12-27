@@ -50,7 +50,7 @@ export class PageActs {
       const before = act, next = told({ ...before ?? { n: 0, kind, at: began }, ...more, ...before?.secret && { secret: true } });
       if (!before) {
         act = this.#goesOnWith(next, letter);
-        if (act) { joined = true; return; }
+        if (act) { joined = true; if (next.ends && next.ends !== "done") this.#breaksOff(act.n, next.ends, next.why); return; }
         next.n = this.next();
       }
       act = next;
@@ -62,12 +62,19 @@ export class PageActs {
       get at() { return act?.at ?? began; },
       knows: (facts) => { if (!joined && act?.ends !== "stopped") is({ ...facts, ...over && { ends: over } }); },
       ends: (ends, why) => {
-        if (joined || act?.ends) return;
+        if (joined) { if (ends !== "done") this.#breaksOff(act!.n, ends, why); return; }
+        if (act?.ends) return;
         if (act || !WRITES.has(kind)) is({ ends, ...why && { why } });
         else if (ends === "done") over = ends;
         else is({ secret: true, ends: over ?? ends, ...why && { why } });
       },
     };
+  }
+
+  /** The act that others went on with came to nothing with the last of them. */
+  #breaksOff(n: number, ends: "failed" | "stopped", why: PageAct["why"]): void {
+    this.#all = this.#all.map((one) => one.n === n ? told({ ...one, ends, ...why && { why } }) : one);
+    this.changed();
   }
 
   /** What a tool of the agent's own has done, which is told of by then. */
@@ -80,11 +87,11 @@ export class PageActs {
     return act;
   }
 
-  /** The last one, where this goes on with it: keys that come one by one are one act, and nobody hears how many there are. In a secret field that is all that is written there. */
+  /** The last one, where this goes on with it: keys that come one by one are one act, and nobody hears how many there are. In a secret field that is all that is written there, also where it stands elsewhere by then: a field that grows with each letter would tell of them. */
   #goesOnWith(next: PageAct, letter: boolean): PageAct | undefined {
     const last = this.#all.at(-1);
     if (!last?.kind || !WRITES.has(last.kind) || !WRITES.has(next.kind!) || last.ends !== "done" || last.front !== next.front || last.document !== next.document) return undefined;
-    if (next.box && JSON.stringify(next.box) !== JSON.stringify(last.box)) return undefined;
+    if (!next.secret && next.box && JSON.stringify(next.box) !== JSON.stringify(last.box)) return undefined;
     return (next.secret ? last.secret : letter && !last.secret && last.kind === "type" && last.chars === undefined) ? last : undefined;
   }
 }

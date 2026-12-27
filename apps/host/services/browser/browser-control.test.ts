@@ -1791,6 +1791,19 @@ describe("whoever is shown the page", () => {
     expect(acts().at(-1)).toEqual({ n: 2, kind: "click", at: 1_000, ...FACTS, ...at, ends: "done" });
   }));
 
+  for (const [where, action, first, found, chars] of [
+    ["a field that it names", { kind: "type", selector: "#name", text: "Kim" }, "click", { x: 40, y: 60, name: "Go", facts: FACTS }, 0],
+    ["the one that has the keyboard", { kind: "type", text: "a".repeat(80) }, "type", FACTS, 32],
+  ] as const) it(`hears of no more letters than were written in ${where} as a dialog came between`, () => withTempDir("ovis-control-", async (dir) => {
+    const fake = pages(), { controls, panelId } = await setup(dir, finds(fake, found));
+    const { key } = await controls.start(panelId, "w1:p1"), heard = fake.hold(first), typed = controls.act(panelId, key, action);
+    await heard.began;
+    fake.opened[0]!.asks({ id: "7", kind: "alert", from: "shop.example", says: "Hello" });
+    heard.release();
+    await typed;
+    expect(controls.beside("w1:p1")!.acts.at(-1)).toMatchObject({ kind: "type", chars, ends: "done" });
+  }));
+
   it("hears why it failed, of an element that is covered with its place", () => withTempDir("ovis-control-", async (dir) => {
     const { controls, panelId } = await setup(dir, finds(pages(), { error: "covered", facts: FACTS }));
     const { key } = await controls.start(panelId, "w1:p1");

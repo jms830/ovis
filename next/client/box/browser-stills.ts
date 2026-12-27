@@ -8,14 +8,17 @@ const WIDE = 480, AGAIN_MS = 250;
  * secret field, and none of that document any more once one was written in there or a person had the page: what they wrote may
  * stand in it.
  */
-const NONE: { at: number; document?: string | undefined; done: boolean; url: Promise<string | null> } = { at: -Infinity, done: true, url: Promise.resolve(null) };
+const NONE: { at: number; document?: string | undefined; done: boolean; blob: Promise<Blob | null>; url?: string } = { at: -Infinity, done: true, blob: Promise.resolve(null) };
 
 export class Stills {
   readonly #changed = new Set<() => void>();
   #all: ReadonlyMap<number, string> = new Map();
-  /** The document that a person had, and those with a secret field that was written in. */
-  #had: string | undefined;
-  readonly #secret = new Set<string | undefined>();
+  /** The documents that a person had, and those with a secret field that was written in. */
+  readonly #closed = new Set<string | undefined>();
+  /** The acts that there are now. */
+  #kept: ReadonlySet<number> = new Set();
+  /** Another one each time that all is cleared. */
+  #round = 0;
   #last = NONE;
   #seen = -1;
 
@@ -24,33 +27,36 @@ export class Stills {
 
   /** Of `picture`, which shows `document` now, for those of `acts` that are new. `isNew`: it was drawn just now. One that the page was scrolled for waits for that: the picture before is of another place. */
   takes(acts: readonly PageAct[], picture: HTMLCanvasElement, document: string | undefined, isNew = false): void {
-    for (const act of acts) if (act.secret) this.#secret.add(act.document ?? document);
+    for (const act of acts) if (act.secret) this.#closed.add(act.document ?? document);
+    this.#kept = new Set(acts.map(({ n }) => n));
     const news = acts.filter(({ n }) => n > this.#seen);
     if (!news.length || (!isNew && news.some(({ moved }) => moved))) return;
     this.#seen = news.at(-1)!.n;
-    const kept = new Set(acts.map(({ n }) => n));
     // of an act of the page before, or without a name for either, nobody knows what this shows
-    const shown = news.filter((act) => document !== undefined && document !== this.#had && !this.#secret.has(document) && (act.document === undefined || act.document === document));
+    const shown = news.filter((act) => document !== undefined && !this.#closed.has(document) && (act.document === undefined || act.document === document));
     if (!shown.length || !picture.width) return;
-    const add = (url: string | null): void => {
+    const round = this.#round, add = async (still: typeof NONE): Promise<void> => {
+      const blob = await still.blob, news = shown.filter(({ n }) => this.#kept.has(n));
       // that it was a secret field may be known only by now; or the box is closed
-      if (!url || this.#secret.has(document) || this.#seen < 0) return;
-      this.#set(new Map([...this.#all].filter(([n]) => kept.has(n)).concat(shown.map(({ n }) => [n, url] as const))));
+      if (!blob || !news.length || this.#closed.has(document) || round !== this.#round) return;
+      const url = still.url ??= URL.createObjectURL(blob);
+      this.#set(new Map([...this.#all, ...news.map(({ n }) => [n, url] as const)].filter(([n]) => this.#kept.has(n))));
     };
-    const { at, document: of, done, url } = this.#last;
-    if (of === document && (!done || performance.now() - at < AGAIN_MS)) return void url.then(add);
-    const by = Math.min(1, WIDE / picture.width), small = new OffscreenCanvas(Math.round(picture.width * by), Math.round(picture.height * by)), last: typeof NONE = { at: performance.now(), document, done: false, url: NONE.url };
+    const { at, document: of, done } = this.#last;
+    if (of === document && (!done || performance.now() - at < AGAIN_MS)) return void add(this.#last);
+    const by = Math.min(1, WIDE / picture.width), small = new OffscreenCanvas(Math.round(picture.width * by), Math.round(picture.height * by)), last: typeof NONE = { at: performance.now(), document, done: false, blob: NONE.blob };
     this.#last = last;
     small.getContext("2d")!.drawImage(picture, 0, 0, small.width, small.height);
-    last.url = small.convertToBlob({ type: "image/jpeg", quality: .6 }).then((blob) => URL.createObjectURL(blob), () => null).finally(() => { last.done = true; });
-    void last.url.then(add);
+    last.blob = small.convertToBlob({ type: "image/jpeg", quality: .6 }).catch(() => null).finally(() => { last.done = true; });
+    void add(last);
   }
 
   /** From now on there is something in that document that is nobody else's. */
-  hides(document: string | undefined): void { this.#had = document; }
+  hides(document: string | undefined): void { this.#closed.add(document); }
 
   clear(): void {
     this.#seen = -1;
+    this.#round += 1;
     this.#last = NONE;
     this.#set(new Map());
   }

@@ -706,11 +706,14 @@ export class BrowserControls {
         return led();
       }
       case "type": {
-        const name = action.selector === undefined ? undefined : await this.clickElement(page, action.selector, send, (facts) => knows({ ...facts, chars: action.text.length }));
-        if (action.selector === undefined) goesThere((field) => ({ ...field, chars: action.text.length }));
+        let most = action.text.length, field: ActFacts | undefined;
+        const goesTo = (facts: ActFacts): ActFacts => ({ ...field = facts, chars: most });
+        const name = action.selector === undefined ? undefined : await this.clickElement(page, action.selector, send, (facts) => knows(goesTo(facts)));
+        if (action.selector === undefined) goesThere(goesTo);
         // a dialog that it opens is what it answers with, and what it had left to do is not done
         let chars = 0;
         for (; chars < action.text.length && !whole.dialog(); chars = Math.min(chars + TYPE_CHUNK, action.text.length)) await send(typed(action.text.slice(chars, chars + TYPE_CHUNK)));
+        if (chars < most) { most = chars; if (field) knows(goesTo(field)); }
         if (action.submit === true && !whole.dialog()) await send(...pressed("Enter"));
         this.did(control, act, "type", { chars, ...(name === undefined ? {} : { target: name }) });
         return led();

@@ -133,7 +133,7 @@ export class Hand {
   passes(to: "agent" | "person" | "done"): void {
     if (this.given.manner() !== "full") return;
     this.parts.sweep.dataset["to"] = to;
-    this.parts.sweep.animate([{ transform: "translateX(-70%)", opacity: 0 }, { opacity: .55, offset: .45 }, { transform: "translateX(70%)", opacity: 0 }], { duration: 760, easing: "cubic-bezier(.4,0,.3,1)" });
+    void this.#move(this.parts.sweep, [{ transform: "translateX(-70%)", opacity: 0 }, { opacity: .55, offset: .45 }, { transform: "translateX(70%)", opacity: 0 }], 760, "cubic-bezier(.4,0,.3,1)").catch(() => {});
   }
 
   #come(): void { this.#arrived?.(); this.#arrived = null; }
@@ -202,8 +202,11 @@ export class Hand {
     if (kind === "read") {
       const all = (box ? [box] : seen ?? []).slice(0, 4).map((one) => this.#spot(one));
       for (const [i, spot] of all.entries()) {
+        // another page may have come at each wait
+        if (!this.#isHere(act)) { this.#steps(); break; }
         this.#frames(spot);
         await this.#points(spot.x + Math.min(spot.width * .8, 160), spot.y + spot.height * .75);
+        if (!this.#isHere(act)) { this.#steps(); break; }
         if (!i) void this.#speaks(act, spot, all).catch(() => {});
         if (this.#queue.length) break;
         await this.#wait(this.given.manner() === "full" ? 150 : 60);
@@ -299,7 +302,7 @@ export class Hand {
     if (Number(getComputedStyle(says).opacity) > 0) await this.#fades(says, 0, 70);
     const rests = act.ends === "failed" ? 0 : this.#came + SOON_MS - performance.now();
     if (this.#gap < SOON_MS && rests > 0) await this.#wait(rests);
-    if (!spot || !width || said !== this.#said || (act.box && !this.#isHere(act))) return;
+    if (!spot || !width || said !== this.#said || ((act.box || act.seen) && !this.#isHere(act))) return;
     words.textContent = this.given.says(act);
     says.dataset["failed"] = `${act.ends === "failed"}`;
     const { quiet, by } = this.#look(also);
