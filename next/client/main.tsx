@@ -319,7 +319,8 @@ function followKeyboard(): void {
 const useDoor = later(() => import("./door.tsx"));
 /** Before all else stands the door of the PC that has served the page, while it does not let this device in: until it does, also where the line breaks meanwhile. */
 function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
-  const { connection } = ownOf(useSyncExternalStore(all.subscribe, all.views)), [out, setOut] = useState(false);
+  // that alone: a chat tells of itself many times a second
+  const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), [out, setOut] = useState(false);
   const shut = connection === "signed_out" || (out && connection !== "live"), part = useDoor(shut);
   if (shut !== out) setOut(shut);
   return !shut ? children : part ? <part.Door wake={() => all.wake(true)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
