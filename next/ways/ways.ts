@@ -7813,12 +7813,15 @@ export const WAYS: Ways = {
 
   "a chat read deep in a long answer keeps its place over a reload while the letters of the page come late, and as they come": { size: { width: 1000, height: 800 }, async walk({ page, pc, open }) {
     pc.gone("question:q1");
-    const said = Array.from({ length: 90 }, (_, i) => `Line ${i + 1}: ${"long wrapped words that take more than one line of a chat ".repeat(4).slice(0, 100 + i * 7 % 90)}`);
-    pc.chats.set("pay", talk({ type: "user", text: "Explain everything." }, { type: "text", text: said.join("\n\n") }, { type: "user", text: "Thanks." }, { type: "text", text: "Done." }));
+    // each ninety later is as long
+    const says = (many: number): void => { pc.chats.set("pay", talk({ type: "user", text: "Explain everything." }, { type: "text", text: Array.from({ length: many }, (_, i) => `Line ${i + 1}: ${"long wrapped words that take more than one line of a chat ".repeat(4)}`.slice(0, 100 + i * 7 % 90)).join("\n\n") }, { type: "user", text: "Thanks." }, { type: "text", text: "Done." })); };
+    says(90);
     // letters of the chat that come when this says so, and others until then that are much wider. The page's own may be kept by the browser
     let come: Promise<void> | undefined;
     await page.route("**/late-letters.woff2*", async (route) => { await come; await route.fulfill({ path: join(import.meta.dirname, "../client/fonts/sans/latin.woff2"), contentType: "font/woff2" }); });
     await page.addInitScript(() => {
+      // the chat that this device keeps is as long as it was, and would be put back first
+      if (sessionStorage.getItem("forgets")) indexedDB.deleteDatabase("ovis-next");
       document.fonts.add(new FontFace("Late", `url(/late-letters.woff2?${Math.random()})`));
       new MutationObserver((_, seen) => {
         if (!document.head) return;
@@ -7831,15 +7834,26 @@ export const WAYS: Ways = {
     const line = page.locator(".chat").getByText(/^Line 49:/), late = (): Promise<boolean> => page.evaluate(() => [...document.fonts].some(({ family, status }) => family === "Late" && status === "loaded"));
     const high = (): Promise<number> => line.evaluate((one) => one.closest(".row")!.getBoundingClientRect().height), top = async (): Promise<number> => (await line.boundingBox())!.y;
     await until(late);
-    // its beginning at the edge, and somewhere within it
-    for (const by of [0, 20]) {
+    // its beginning at the edge, somewhere within it, and in an answer that is longer by the time they come back: another one stands as far from its end
+    for (const [by, many] of [[0, 90], [20, 90], [20, 180]] as const) {
       await line.evaluate((one, by) => { one.scrollIntoView({ block: "start" }); one.closest(".scroller")!.scrollTop += by; }, by);
       const at = await rest(line), own = await high();
       const { promise, resolve } = Promise.withResolvers<void>();
       come = promise;
+      says(many);
+      if (many > 90) await page.evaluate(() => { sessionStorage.setItem("forgets", "1"); });
       // a worker that has the page asks for them past the route
       await page.evaluate(async () => { for (const one of await navigator.serviceWorker.getRegistrations()) await one.unregister(); });
       await page.reload({ waitUntil: "commit" });
+      if (many > 90) {
+        await until(async () => await page.locator(".chat p").count() > 90 && await page.evaluate(() => document.fonts.status === "loading"));
+        await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+        ok(!await late(), "the letters were there");
+        resolve();
+        await until(late);
+        ok(Math.abs(await rest(line) - at) <= 2, `in the longer answer it stands at ${await top()}, and not at ${at}`);
+        continue;
+      }
       await see(line);
       let without = NaN;
       await until(async () => { const was = without; without = await top(); return without === was; });

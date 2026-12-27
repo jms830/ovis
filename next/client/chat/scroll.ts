@@ -26,8 +26,8 @@ const LEFT_MS = 5_000;
 
 /** Where somebody left a chat above its end: the first row on the screen, and how far below the edge its words stood. `out`: it stood out of a turn that was closed. `next`: that is the row after it, which was still written and has no name that holds. `sized`: how it stood after the chat had become lower or higher, for whoever comes back while it is as high as that. */
 interface Place { row: string; below: number; out?: true; next?: true; at?: Spot; sized?: Omit<Place, "sized"> & { height: number } }
-/** The block in that row that stood at the edge (`Block`), by its place among the elements and how much is written in it: until the page's letters are here a long answer is higher or lower, and other words stand so far below its beginning. */
-interface Spot { path: number[]; until?: number; long: number; offset: number; part: number }
+/** The block in that row that stood at the edge (`Block`), by its place among the elements and what is written in it: until the page's letters are here a long answer is higher or lower, and other words stand so far below its beginning. */
+interface Spot { path: number[]; until?: number; words: number; offset: number; part: number }
 /** Those that were left last, also over a reload of this window. */
 const PLACES = "ovis:next-places", MOST = 100, SAVE_MS = 300;
 const places = new Map<string, Place>(kept());
@@ -162,9 +162,9 @@ export function useReading(scroller: RefObject<HTMLElement | null>, content: Ref
     drawFrom(row, box.clientHeight - below);
     // what was open in it when it was left may not be any more
     const to = isLower && below < -height() ? NEAR - height() : below;
-    const block = at && !isBusy(row) ? spotIn(row, at) : undefined, off = (): number => block ? offOf(box, block) : topOf(row) - topOf(box) - to;
+    const block = at && !isBusy(row) && !isWritten(row) ? spotIn(row, at) : undefined, off = (): number => block ? offOf(box, block) : topOf(row) - topOf(box) - to;
     box.scrollTop += off();
-    held.current = restIn(box) < AT_END ? null : heldIn(box, row);
+    held.current = restIn(box) < AT_END ? null : { ...heldIn(box, row), ...!block && { byRow: true } };
     ended.current = endOf(box);
     setAtEnd(restIn(box) < NEAR);
     loads.current = isLower && isBusy(row);
@@ -211,7 +211,7 @@ export function useReading(scroller: RefObject<HTMLElement | null>, content: Ref
     // Where words have come there since, it is one that they follow
     if (!held.current && turned?.wide && performance.now() < turned.until && turned.from.row.isConnected && pageSize().height !== turned.from.page.height && wordsAt(content.current) === turned.words) {
       held.current = turned.from;
-      if (key !== null) leave(key, placeOf(turned.from.row, turned.from.top - topOf(box)));
+      if (key !== null) leave(key, placeOf(turned.from.row, turned.from.top - topOf(box), turned.from.block));
     }
     const now = held.current;
     if (loads.current && !(left.current && now && isBusy(now.row))) {
@@ -236,7 +236,7 @@ export function useReading(scroller: RefObject<HTMLElement | null>, content: Ref
       const { row, block, below } = was, moved = block.element.isConnected ? spanOf(block).top - box.getBoundingClientRect().top - block.offset : topOf(row) - topOf(box) - below;
       if (Math.abs(moved) >= 1) put(box, box.scrollTop + moved);
       held.current = heldIn(box, row);
-      if (key !== null) leave(key, placeOf(row, topOf(row) - topOf(box)));
+      if (key !== null) leave(key, placeOf(row, topOf(row) - topOf(box), held.current.block));
       setAtEnd(restIn(box) < NEAR);
       return false;
     }
@@ -287,7 +287,7 @@ export function useReading(scroller: RefObject<HTMLElement | null>, content: Ref
     // the page's letters take the place of others, and all that is written gets another height: also what stands in the row above the words that are read
     const isLoading = document.fonts.status === "loading", isLettered = isLoading || letters.current;
     letters.current = isLoading;
-    if (isLettered && !went && !nameless && now.block.element.isConnected) {
+    if (isLettered && !went && !nameless && !now.byRow && now.block.element.isConnected) {
       const off = offOf(box, now.block);
       if (Math.abs(off) >= 1) {
         put(box, to + off);
@@ -483,15 +483,15 @@ const roomIn = (row: Element): number => turnOf(row) === undefined ? 0 : parseFl
 /** Of a row that stands so far below the edge; nothing where no row says where that is. */
 function placeOf(row: Element, below: number, block?: Block): Place | undefined {
   const next = isWritten(row), named = next ? row.previousElementSibling : row, id = named && idOf(named);
-  return id ? { row: id, below: below + roomIn(row), ...(named as HTMLElement).dataset["out"] !== undefined && { out: true }, ...next && { next }, ...block && block.element !== row && { at: spotOf(row, block) } } : undefined;
+  return id ? { row: id, below: below + roomIn(row), ...(named as HTMLElement).dataset["out"] !== undefined && { out: true }, ...next && { next }, ...block && !next && block.element !== row && { at: spotOf(row, block) } } : undefined;
 }
 
 /** What stands at the upper edge: a block, or `until` the one nested in it only its own words above that, as of a list item with a list in it. */
 interface Span { element: Element; until?: Element | undefined }
 /** One inside a held row standing at the upper edge of the box: `offset` below that edge, or `part` of its own height where it begins above it. */
 interface Block extends Span { offset: number; part: number }
-/** `went`: somebody has scrolled since, and it is not noted yet where to. `page`: the size that all of the page had. */
-interface Holding { row: Element; top: number; foot: number; at: number; last: number; nameless: boolean; went: boolean; width: number; page: { width: number; height: number }; block: Block }
+/** `went`: somebody has scrolled since, and it is not noted yet where to. `page`: the size that all of the page had. `byRow`: it was put there by its row alone, and what is read stands at the edge only once the page's letters are here. */
+interface Holding { row: Element; top: number; foot: number; at: number; last: number; nameless: boolean; went: boolean; width: number; page: { width: number; height: number }; block: Block; byRow?: true }
 const isInline = (element: Element): boolean => /^(?:inline|contents)/.test(getComputedStyle(element).display);
 /** What inside `root` stands at `edge`: descends into containers and stops at leaf blocks (paragraphs, headings, table rows, code figures), and at a container's own words. */
 function blockAt(root: Element, edge: number): Span {
@@ -526,17 +526,23 @@ const blockIn = (box: HTMLElement, row: Element): Block => {
 };
 /** How far a block stands from where it was: one that began above the edge had as much of its height there. */
 const offOf = (box: HTMLElement, block: Block): number => { const { top, height } = spanOf(block); return top - box.getBoundingClientRect().top - (block.offset < 0 ? -block.part * height : block.offset); };
+/** What is written there as a number: the words themselves are not kept beside the chat. */
+function markOf(element: Element): number {
+  let mark = 0;
+  for (const sign of element.textContent) mark = Math.imul(mark, 31) + sign.codePointAt(0)! | 0;
+  return mark;
+}
 function spotOf(row: Element, { element, until, offset, part }: Block): Spot {
   // from the last one: the name of who speaks comes in over the others later
   const path: number[] = [], nth = (one: Element): number => { const all = one.parentElement!.children; return all.length - Array.from(all).indexOf(one); };
   for (let one = element; one !== row; one = one.parentElement!) path.unshift(nth(one));
-  return { path, ...until && { until: nth(until) }, long: element.textContent.length, offset, part };
+  return { path, ...until && { until: nth(until) }, words: markOf(element), offset, part };
 }
 /** Nothing where something else is written there by now. */
-function spotIn(row: Element, { path, until, long, offset, part }: Spot): Block | undefined {
+function spotIn(row: Element, { path, until, words, offset, part }: Spot): Block | undefined {
   let element: Element | undefined = row;
   for (const nth of path) element = element?.children[element.children.length - nth];
-  return element?.textContent.length === long ? { element, until: until === undefined ? undefined : element.children[element.children.length - until], offset, part } : undefined;
+  return element && markOf(element) === words ? { element, until: until === undefined ? undefined : element.children[element.children.length - until], offset, part } : undefined;
 }
 /** A row as it stands there now. */
 const heldIn = (box: HTMLElement, row: Element): Holding => ({ row, top: topOf(row), foot: footOf(box), at: box.scrollTop, last: lastOf(box), nameless: isWritten(row), went: false, width: box.clientWidth, page: pageSize(), block: blockIn(box, row) });
