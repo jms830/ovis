@@ -43,7 +43,7 @@ export async function activity(runtime: Runtime, chats: Chats, pane: Pane, agent
   // A stop before the first reply can leave no final record. A later, dated runtime end still counts.
   const confirmed = stopping && (screen ? !screen.working : last?.stopping);
   const ended = confirmed || (resting && pane.since !== undefined && state?.working && state.at !== null && pane.since > state.at);
-  const working = !ended && (starting || (state?.working ?? screen?.working ?? reported));
+  const working = !ended && (starting || (state ? state.working : screen?.working ?? reported));
   if (working) {
     const since = was?.status === "working" ? was.since : starting ? began : state?.at ?? (was ? now : pane.since);
     return { ...current, finished, shown: { status: "working", since, ...behind } };
