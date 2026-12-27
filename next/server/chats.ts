@@ -243,12 +243,12 @@ export class Chats {
    * program, remember where it ends before Enter. Only a new user entry there can confirm the send. */
   async confirmation(pane: string, conversation: string, words: string): Promise<(() => Promise<boolean>) | undefined> {
     const before = this.#known.get(pane);
-    if (!before?.record || before.pid === undefined || before.proven === undefined || this.selection(pane) !== conversation) return;
+    if (!before?.record || before.pid === undefined || !before.sure || this.selection(pane) !== conversation) return;
     const { agent, pid, record } = before, records = agentOf(agent)?.records;
     if (!records) return;
     const still = (): boolean => {
       const now = this.#known.get(pane);
-      return now?.proven !== undefined && now.pid === pid && now.agent === agent && now.record === record && this.selection(pane) === conversation;
+      return now?.sure === true && now.pid === pid && now.agent === agent && now.record === record && this.selection(pane) === conversation;
     };
     if (!still()) return;
     const last = (await records.read(record))?.entries.at(-1);
