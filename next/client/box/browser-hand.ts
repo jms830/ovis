@@ -219,6 +219,8 @@ export class Hand {
     await this.#points(x, y);
     // another page has come meanwhile, and has nothing of that
     if (!this.#isHere(act)) { this.#steps(); this.#come(); return; }
+    // the page has been scrolled for a later one, and this is no more where it was
+    if (this.#acts.some(({ n, moved }) => n > act.n && moved)) { this.#come(); return; }
     // it is known by now that this one came to nothing: `#fails` says so
     if (this.#acts.find(({ n }) => n === act.n)?.ends === "failed") { this.#come(); return; }
     if (kind === "click" || kind === "type") this.#presses(spot);
