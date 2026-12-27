@@ -226,6 +226,21 @@ it("knows two conversations apart in which nobody has said anything yet, and kee
     expect(await talk.message("p", message(conversation))).toMatchObject({ result: "refused", why: "conversation" });
   }
   expect(typed).toEqual([]);
+  // a file whose name says one session and whose header another is of the one in its header: with nothing written of the first, and beside it
+  const session = (day: string, id: string): void => writeFileSync(join(dir, `2026-10-${day}T14-40-01-192Z_begun-a.jsonl`), [{ type: "session", id, cwd: process.cwd(), timestamp: "2026-10-03T14:40:01.192Z" }, { type: "message", id: `${id}0`, parentId: null, message: { role: "user", content: `Said in ${id}` } }].map((line) => `${JSON.stringify(line)}\n`).join(""));
+  for (const files of [[["03", "begun-b"]], [["02", "begun-a"], ["03", "begun-b"]]] as const) {
+    for (const [day, id] of files) session(day, id);
+    to("begun-b");
+    const other = await chats.read("p");
+    expect([other.entries.map((entry) => "text" in entry && entry.text), other.conversation === first.conversation]).toEqual([["Said in begun-b"], false]);
+    // what is new of it is asked for by that name
+    expect(await chats.read("p", { conversation: other.conversation!, after: other.after! })).toMatchObject({ fresh: false, entries: [], conversation: other.conversation });
+    expect(await talk.message("p", message(first.conversation))).toMatchObject({ result: "refused", why: "conversation" });
+  }
+  to("begun-a");
+  expect(await chats.read("p")).toMatchObject({ conversation: first.conversation, entries: [{ text: "Said in begun-a" }] });
+  for (const day of ["02", "03"]) rmSync(join(dir, `2026-10-${day}T14-40-01-192Z_begun-a.jsonl`));
+  expect(typed).toEqual([]);
   // the end of a time in a person's own name for a file is no time
   expect(new Set(["eastZ_notes", "westZ_notes", "2026-12-28T00-00-00-000Z_notes", "notes"].map((name) => nameOf(join(dir, `${name}.jsonl`)))).size).toBe(4);
   to("begun-a");

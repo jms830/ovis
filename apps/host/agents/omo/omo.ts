@@ -708,11 +708,12 @@ export async function omoSessionForPane(paneId: string, cwd: string, panes: Herd
 /**
  * The record that the one OmO among a pane's foreground processes is proven to hold now, for the new screens: its file,
  * `begun`, for a conversation whose file comes with its first message, where that is to be but for the time in its name;
- * undefined where anything is open. The proof is the
+ * `as`, that place too, for a file whose name says another session than its header: the conversation is the store and the
+ * session, however the file is called. undefined where anything is open. The proof is the
  * process, its start, its folder, its store and the session id in the file's own header; nothing is inferred from a
  * launch argument or a file's age. Asked every second for each pane, so it opens the headers only where a name fits.
  */
-export function omoHeldRecord(folder: string, processes: readonly { pid: number; argv: readonly string[] }[], home = userHome()): string | { begun: string } | undefined {
+export function omoHeldRecord(folder: string, processes: readonly { pid: number; argv: readonly string[] }[], home = userHome()): string | { path: string; as: string } | { begun: string } | undefined {
   const held = processes.flatMap(({ pid, argv }) => {
     const cwd = processCwd({ pid }, folder), identity = omoProcessIdentity({ pid, argv: [...argv], cwd }, cwd, home);
     return identity?.held ? [{ pid, cwd, identity }] : [];
@@ -726,14 +727,12 @@ export function omoHeldRecord(folder: string, processes: readonly { pid: number;
   // OmO names a file by its session, but the header counts: a copy, or a name of a person's own, may say another one
   const isNamed = (name: string): boolean => name === `${id}.jsonl` || name.endsWith(`_${id}.jsonl`), named = names.some(isNamed), roots = canonicalRoots([join(agentDir, "sessions")]);
   const files = names.filter((name) => (isNamed(name) || headerId(join(dir, name), roots, cwd) === id) && candidate(join(dir, name), roots, cwd)?.id === id);
-  // the time before the id is no part of a conversation's name (nameOf in next/server/chats.ts), as nobody knows it before the
-  // file is there: with a second file that differs by that alone, whatever its header says, the two would be taken for one
-  const untimed = (name: string): string => name.replace(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_/, "\0");
-  if (files.length === 1 && names.filter((name) => untimed(name) === untimed(files[0]!)).length > 1) return undefined;
   // to look through a large folder takes long enough for it to go on to another one
   if (holdersOf(dir, id).join() !== String(pid)) return undefined;
   // the path that next/agents/pi/records.ts finds it by too: a folder may be a link to another
-  return files.length === 1 ? join(realpathSync(dir), files[0]!) : files.length === 0 && !named ? { begun: join(realpathSync(dir), `0000-00-00T00-00-00-000Z_${id}.jsonl`) } : undefined;
+  const real = realpathSync(dir), own = join(real, `0000-00-00T00-00-00-000Z_${id}.jsonl`);
+  if (files.length === 1) return files[0]!.replace(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_/, "\0") === `\0${id}.jsonl` ? join(real, files[0]!) : { path: join(real, files[0]!), as: own };
+  return files.length === 0 && !named ? { begun: own } : undefined;
 }
 
 /** The session that the header of each file names: a file keeps that once it is written, and a folder may have thousands. */
