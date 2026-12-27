@@ -9,10 +9,11 @@ import { heldBy } from "./plugin-read-file.ts";
 
 /** Another machine: its person's folder, the `ovis` command there, and the Ovis that runs there. */
 const root = realpathSync(mkdtempSync(join(tmpdir(), "read-file-"))), shop = join(root, "shop"), records = join(root, "records");
-let there: Bun.Server<undefined> | null = null, token = "";
+let there: Bun.Server<undefined> | null = null, token = "", isWell = true;
 const serve = (): void => {
   const next = createNext({ kind: "herdr-core", running: async () => { throw new Error("no such pane"); } } as unknown as Runtime, records);
   there = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(request) {
+    if (!isWell && new URL(request.url).pathname === "/api/health") return Response.json({ ok: false, error: { message: "herdr is gone" } }, { status: 503 });
     if (new URL(request.url).pathname === "/api/health") return Response.json({ ok: true, herdr: { version: "0.1.23", protocol: 1 }, auth: { required: token !== "", authenticated: true } });
     if (token !== "" && request.headers.get("authorization") !== `Bearer ${token}`) return new Response(null, { status: 401 });
     return await next.fetch(request) ?? new Response(null, { status: 404 });
@@ -79,6 +80,9 @@ it("knows whose the other end of its own connection is, and not of another one t
 it.skipIf(process.platform === "win32")("comes in with the token of the Ovis there, and says when none runs", async () => {
   token = "letmein";
   try { expect(await (await get({ path: "it's.md" })).text()).toBe("# One\n"); } finally { token = ""; }
+  // one whose herdr is gone gives its files all the same
+  isWell = false;
+  try { expect(await (await get({ path: "it's.md" })).text()).toBe("# One\n"); } finally { isWell = true; }
   await there!.stop(true);
   there = null;
   const off = await get({ path: "it's.md" });

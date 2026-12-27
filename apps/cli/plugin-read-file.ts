@@ -4,8 +4,8 @@ import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Asked, MOST_AT_ONCE, type Told } from "../../next/protocol/read-file.ts";
-import { env, origin } from "./plugin-context.ts";
-import { health, serverDoor, serverFetch } from "./plugin-server.ts";
+import { env, machineProfile, origin } from "./plugin-context.ts";
+import { bridgeAnswer, health, serverDoor, serverFetch } from "./plugin-server.ts";
 
 /**
  * `ovis read-file` (next/protocol/read-file.ts): the Ovis of another PC runs it here, through herdr-core, as the person whose
@@ -20,7 +20,8 @@ export async function readFileCommand(args: readonly string[]): Promise<number> 
 }
 
 async function readFrom({ query, range, known, skip }: Asked): Promise<number> {
-  if (!await health()) return await tell({ off: true });
+  // one whose herdr is gone says that it is not well, and gives its files all the same. A profile without its socket answers nobody
+  if (!await health() && (machineProfile && serverDoor() === null || await bridgeAnswer(origin) === "stranger")) return await tell({ off: true });
   const token = env["OVIS_TOKEN"] ?? "";
   const answer = await askOwn(`/v1/files?${new URLSearchParams(query)}`, {
     headers: { "accept-encoding": "identity", ...range !== undefined && { range }, ...known !== undefined && { "if-none-match": known }, ...token !== "" && { authorization: `Bearer ${token}` } },
@@ -45,7 +46,7 @@ async function tell(told: Told, bytes: Uint8Array = new Uint8Array()): Promise<n
 }
 
 /**
- * Asks the Ovis of whoever runs this, null where the one that answers is not theirs: another person of this PC may have
+ * Asks the Ovis of whoever runs this, null where none answers or it is not theirs: another person of this PC may have
  * one on the same port, whose files these are not, and who is to see no token. A machine profile's own socket is proof
  * (ownerDoor). Of a port the connection itself is looked at, once it stands, and the request goes over that one alone: a
  * server that took the port a moment later would get another.
@@ -53,7 +54,7 @@ async function tell(told: Told, bytes: Uint8Array = new Uint8Array()): Promise<n
 async function askOwn(path: string, init: RequestInit): Promise<Response | null> {
   if (serverDoor() !== null) return await serverFetch(path, init);
   const { hostname, port } = new URL(origin), there = connect({ host: hostname.replace(/^\[|\]$/g, ""), port: Number(port || 80) });
-  await once(there, "connect", { signal: AbortSignal.timeout(5_000) });
+  try { await once(there, "connect", { signal: AbortSignal.timeout(5_000) }); } catch { there.destroy(); return null; }
   if (!await isOwn(there.remotePort!, there.localPort!)) { there.destroy(); return null; }
   // `fetch` takes no connection that stands already, but a socket: this one leads to it, in a folder that nobody else may enter
   const folder = mkdtempSync(join(tmpdir(), "ovis-")), socket = join(folder, "s"), leads = createServer((one) => {
