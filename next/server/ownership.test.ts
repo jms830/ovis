@@ -44,7 +44,7 @@ function trial(agent: Agent, count: number) {
   // Use the real record selection and delivery paths with deterministic controls.
   // The programs' individual escape sequences are tested with their recordings.
   Object.assign(agent, {
-    records: files, input: () => draft ? "draft" : "empty", written: () => draft, stop: () => "esc",
+    records: files, input: (screen) => screen === "Loading" ? null : draft ? "draft" : "empty", written: () => draft, stop: () => "esc",
     question: () => status === "blocked" ? { text: "Proceed?", about: null, many: false, write: false, options: [{ id: "yes", label: "Yes", detail: null }] } : null,
     press: () => ({ at: "yes", key: "y", last: true }),
     models: { list: async () => [{ id: "small", name: "Small", usual: null, efforts: [] }], change: () => ({ words: "/model small", done: /Model: small/ }) },
@@ -209,6 +209,35 @@ it("keeps a new Codex thread's name through its first write and later segments, 
   expect(nameOf(at + ".jsonl")).toBe(own);
   expect(nameOf(`${at}_${crypto.randomUUID()}.jsonl`)).toBe(own);
   expect(nameOf(at.replace("/store/", "/copy/") + ".jsonl")).not.toBe(own);
+});
+
+it.each(["late", "crowded", "launcher", "gap", "terminal", "last change"])("a first message waits for the new program's input line (%s)", async (start) => {
+  const agent = agents.find((one) => one.id === "omo")!, t = trial(agent, 2);
+  try {
+    const chats = new Chats(t.runtime), talk = new Talk(t.runtime, new Questions(t.runtime, chats), chats, new Receipts(null), new Turns());
+    let looks = 0;
+    t.runtime.history = async () => "";
+    if (start === "gap") t.prove({ begun: t.a });
+    if (start === "crowded" || start === "terminal") t.prove(null);
+    t.runtime.screen = async () => {
+      ++looks;
+      if (start === "launcher" && looks === 1) t.restart();
+      if (start === "gap" && looks === 1) t.prove(null);
+      if (looks === 3 && start !== "terminal" && start !== "last change") t.prove({ begun: t.a });
+      if (looks === 5 && start === "last change") t.restart();
+      return looks < 3 && start !== "gap" ? "Loading" : "";
+    };
+    const given = { agent: agent.id, request: crypto.randomUUID(), text: "First order", files: [] };
+    const receipt = await talk.first("p", given, new AbortController().signal);
+    if (start === "last change") {
+      expect(receipt).toMatchObject({ result: "refused", why: "conversation" });
+      expect(t.typed).toEqual([]);
+    } else {
+      expect(receipt.result).toBe("delivered");
+      expect(t.typed).toEqual([["p", { text: given.text }], ["p", { key: "enter" }]]);
+      expect(chats.selection("p")).toBe(start === "terminal" ? "" : nameOf(t.a));
+    }
+  } finally { t.restore(); }
 });
 
 for (const agent of agents) it(`${agent.id}: the first message belongs only to the program, process and conversation that began`, async () => {

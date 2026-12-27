@@ -169,18 +169,23 @@ export class Talk {
         let stands = 0;
         for (const end = Date.now() + STARTS_MS; stands < STANDS; await Bun.sleep(STARTED_MS)) {
           if (access.aborted || this.#ended) return { result: "refused", why: "failed" };
-          // The shell can stand here first. Once the agent appears, neither
-          // another process nor a resume may inherit its pending message.
+          // A launcher may give way to the agent before it names its session.
+          // Once named, a gap can only be filled by that very same session.
           const found = await this.chats.find(pane, "", true).catch(() => null);
-          if (found?.disputed || (found?.agent && given.agent && found.agent.id !== given.agent)) return { result: "refused", why: "conversation" };
+          if (found?.agent && given.agent && found.agent.id !== given.agent) return { result: "refused", why: "conversation" };
           const conversation = found?.begun ?? (found?.chat?.sure ? found.chat.conversation : null);
-          if (target && (found?.program !== target.program || conversation !== target.conversation)) return { result: "refused", why: "conversation" };
-          if (found?.program && !target) target = { program: found.program, conversation };
+          if (target?.conversation) {
+            if (found && (found.program !== target.program || (conversation && conversation !== target.conversation))) return { result: "refused", why: "conversation" };
+          } else if (found?.program) {
+            if (target?.program !== found.program) stands = 0;
+            target = { program: found.program, conversation };
+          }
           const look = await this.questions.look(pane).catch(() => null);
           if (look?.question) return { result: "refused", why: "question" };
-          if (target && (!look || look.agent !== found?.agent)) return { result: "refused", why: "conversation" };
-          stands = target && look && !look.early && line(look) ? stands + 1 : 0;
-          if (stands < STANDS && Date.now() > end) return { result: "refused", why: target ? "no_input" : "no_agent" };
+          if (look?.agent && given.agent && look.agent.id !== given.agent) return { result: "refused", why: "conversation" };
+          const ready = found?.program && target?.conversation === conversation && look && look.agent === found.agent;
+          stands = ready && !look.early && line(look) ? stands + 1 : 0;
+          if (stands < STANDS && Date.now() > end) return { result: "refused", why: !found?.program ? "no_agent" : target?.conversation && !conversation ? "conversation" : "no_input" };
         }
       } catch { return { result: "refused", why: "failed" }; }
       const pinned = target;

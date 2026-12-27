@@ -220,7 +220,7 @@ export class Chats {
     const before = this.#known.get(pane);
     if (conversation == null && !before && !check.program) return !(await this.runtime.state(pane))?.agent;
     const { agent, program, processes, chat, disputed, begun, held } = await this.find(pane, said, true);
-    if (!agent || (check.program && (disputed || program !== check.program))) return true;
+    if (!agent || (check.program && program !== check.program)) return true;
     const current = this.#known.get(pane);
     for (const at of [before, current]) if (at && (agent.id !== at.agent || processes[0]?.pid !== at.pid)) return true;
     const selected = chat?.sure ? chat.conversation : begun;
