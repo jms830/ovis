@@ -56,7 +56,7 @@ it("lets what only listens wait for the connection, and says of all else at once
 });
 
 it("opens a socket once the connection is back, and closes one to a PC that is off", async () => {
-  const { pc, asked, waits, waitFor, route } = reached(stream), later = (open: Promise<WebSocket>): Promise<string> => new Promise((resolve) => { const socket = new LateSocket(() => open); socket.onopen = () => { resolve("open"); }; socket.onclose = () => { resolve("closed"); }; });
+  const { pc, asked, waitFor, route } = reached(stream), later = (open: Promise<WebSocket>): Promise<string> => new Promise((resolve) => { const socket = new LateSocket(() => open); socket.onopen = () => { resolve("open"); }; socket.onclose = () => { resolve("closed"); }; });
   await pc.connected();
   route(undefined);
   const opened = pc.openSocket("/v1/panes/p1/terminal"), told = later(opened);
@@ -124,7 +124,7 @@ it("knows an Ovis from before the new screens, by its version or by the page it 
 });
 
 it("tells who waits for the connection once there will be none, and opens nothing after it was closed", async () => {
-  const { pc, asked, waits, waitFor, route } = reached(stream);
+  const { pc, asked, waitFor, route } = reached(stream);
   await pc.connected();
   route(undefined);
   const events = pc.fetch("/v1/events"), socket = pc.openSocket("/v1/panes/p1/terminal").then(() => "open", () => "none");

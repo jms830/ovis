@@ -22,7 +22,7 @@ import { relayResourceUrl, serveRelayResources } from "./resources.ts";
 import { isEventStream, RelayEventSource, RelayWebSocket } from "./relayStreams.ts";
 import { knownSize, method, target, tooLarge } from "./relayRequest.ts";
 import { untilClosed } from "./transport/untilClosed.ts";
-import { deferred, networkInformation, type NetworkInformationLike } from "./transport/helpers.ts";
+import { deferred, networkInformation } from "./transport/helpers.ts";
 
 export { RelayEventSource, RelayWebSocket, SSE_BUFFER_LIMIT } from "./relayStreams.ts";
 import { startWakeDetector, type WakeDetector } from "../../../../packages/mux/relay-wake.ts";
