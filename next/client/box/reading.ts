@@ -1,5 +1,5 @@
 import type { Token, Tokens, TokensList } from "marked";
-import { type RefObject, startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { partsOf, reader } from "../chat/lexer.ts";
 import { BLOCKS, plain } from "../chat/markdown.tsx";
 import { isTag } from "./tags.ts";
@@ -24,7 +24,7 @@ export function useReading(text: string | null, patient: boolean, givenUp: () =>
     const worker = new Worker(new URL("./reads.ts", import.meta.url), { type: "module" });
     let timer: ReturnType<typeof setTimeout>, came = false;
     const end = (): void => { clearTimeout(timer); worker.terminate(); }, giveUp = (): void => { end(); tell.current(); };
-    const take = (tokens: TokensList): void => { if (!patient && isTooLong(tokens)) giveUp(); else { end(); /* what takes the place of a long one is all drawn anew, and whoever scrolls comes in between */ startTransition(() => setLong(tokens)); } };
+    const take = (tokens: TokensList): void => { if (!patient && isTooLong(tokens)) giveUp(); else { end(); setLong(tokens); } };
     worker.onmessage = ({ data }: MessageEvent<TokensList | null>) => {
       if (data) return take(data);
       came = true;
@@ -51,11 +51,17 @@ export function headingsOf(tokens: TokensList): Heading[] {
 }
 
 const ABOVE = 12;
-/** How many parts of the text are drawn by now, about BLOCKS more of its blocks in each turn, so that whoever scrolls or presses comes in between; and what goes to a heading in it, once that is there, unless somebody has gone on by themselves. */
-export function useParts(tokens: TokensList | null, scroller: RefObject<HTMLElement | null>): { most: number; goTo: (at: number) => void } {
-  const [most, setMost] = useState(1), wanted = useRef<number | null>(null), parts = useMemo(() => tokens ? partsOf(tokens, BLOCKS) : [], [tokens]);
+/** What is drawn of a text by now: its first `most` parts, and behind them those of the text that `was` there before, until the new ones have taken their places. */
+export interface Drawing { tokens: TokensList | null; most: number; was: { tokens: TokensList; most: number } | null }
+/** One more part, of about BLOCKS blocks, comes in each turn, so that whoever scrolls or presses comes in between; and `goTo` goes to a heading in it, once that is there, unless somebody has gone on by themselves. */
+export function useParts(tokens: TokensList | null, scroller: RefObject<HTMLElement | null>): { drawing: Drawing; goTo: (at: number) => void } {
+  const [now, setNow] = useState<Drawing>({ tokens, most: 1, was: null }), wanted = useRef<number | null>(null), parts = useMemo(() => tokens ? partsOf(tokens, BLOCKS) : [], [tokens]);
+  // whoever comes back from its source has it part by part again
+  const drawing: Drawing = now.tokens === tokens ? now : { tokens, most: 1, was: tokens && (now.was ?? (now.tokens && { tokens: now.tokens, most: now.most })) };
+  if (drawing !== now) setNow(drawing);
   const look = (): void => {
-    const box = scroller.current, heading = wanted.current === null ? null : box?.querySelector(`[data-at="${wanted.current}"]`);
+    // one of the text before has another number
+    const box = scroller.current, heading = wanted.current === null || !box ? undefined : [...box.querySelectorAll(`[data-at="${wanted.current}"]`)].find((one) => !one.closest("[data-was]"));
     if (!box || !heading) return;
     wanted.current = null;
     // in a part that is folded it is out of sight
@@ -66,17 +72,17 @@ export function useParts(tokens: TokensList | null, scroller: RefObject<HTMLElem
   const last = useRef(tokens);
   useEffect(() => { if (tokens === null) return; if (last.current !== null && last.current !== tokens) wanted.current = null; last.current = tokens; }, [tokens]);
   useEffect(() => {
-    // whoever comes back from its source has it part by part again
-    if (tokens === null) return setMost(1);
+    if (tokens === null) return;
     look();
-    if (most >= parts.length) return;
-    const next = setTimeout(() => setMost(parts.findIndex(({ to }) => to >= parts[most - 1]!.to + BLOCKS) + 1 || parts.length));
+    const { most, was } = drawing, isAll = most >= parts.length;
+    if (isAll && !was) return;
+    const next = setTimeout(() => setNow((now) => now !== drawing ? now : isAll ? { ...now, was: null } : { ...now, most: parts.findIndex(({ to }) => to >= parts[most - 1]!.to + BLOCKS) + 1 || parts.length }));
     return () => clearTimeout(next);
-  }, [most, parts]);
+  }, [drawing, parts]);
   useEffect(() => {
     const box = scroller.current, stay = (): void => { wanted.current = null; };
     for (const kind of ["wheel", "touchstart", "keydown"] as const) box?.addEventListener(kind, stay, { passive: true });
     return () => { for (const kind of ["wheel", "touchstart", "keydown"] as const) box?.removeEventListener(kind, stay); };
   }, [tokens === null]);
-  return { most, goTo: (at) => { wanted.current = at; look(); } };
+  return { drawing, goTo: (at) => { wanted.current = at; look(); } };
 }

@@ -1,6 +1,6 @@
 import { ChartColumn, CircleDot, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from "lucide-react";
 import type { Token, Tokens, TokensList } from "marked";
-import { createContext, Fragment, memo, type ReactNode, useContext, useMemo } from "react";
+import { createContext, Fragment, memo, type ReactNode, useContext } from "react";
 import { addressIn } from "../address.ts";
 import { later } from "../later.ts";
 import { placed, withoutPart } from "../box/files.ts";
@@ -68,12 +68,23 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 
 /** So many blocks of a long text are drawn at once: a phone takes a tenth of a second for them. */
 export const BLOCKS = 100;
-/** A text that was read elsewhere, the first `most` parts of it. One that stands there is not drawn anew, and each has a box of its own: the browser goes through all that stand beside a new one. */
-export function Drawn({ tokens, most }: { tokens: TokensList; most: number }) {
-  const html = useContext(Html), own = useContext(Own), { shared, parts } = useMemo(() => {
-    try { return drawingOf(tokens, html, own, BLOCKS); } catch { return { shared: "", parts: [() => <p className="whitespace-pre-wrap">{tokens.map(({ raw }) => raw).join("")}</p>] }; }
-  }, [tokens, html, own]);
-  return <Shared.Provider value={shared}>{parts.length === 1 ? <Part part={parts[0]!} /> : parts.slice(0, most).map((part, i) => <div key={i} className="some"><Part part={part} /></div>)}</Shared.Provider>;
+/** What a text that was read elsewhere is drawn from. It is kept with it: the same parts are not drawn anew when another text takes their places one by one. */
+const drawings = new WeakMap<TokensList, { html: AsHtml; own: boolean; made: ReturnType<typeof drawingOf> }>();
+function drawingKept(tokens: TokensList, html: AsHtml, own: boolean): ReturnType<typeof drawingOf> {
+  const kept = drawings.get(tokens);
+  if (kept && kept.html === html && kept.own === own) return kept.made;
+  let made: ReturnType<typeof drawingOf>;
+  try { made = drawingOf(tokens, html, own, BLOCKS); } catch { made = { shared: "", parts: [() => <p className="whitespace-pre-wrap">{tokens.map(({ raw }) => raw).join("")}</p>] }; }
+  drawings.set(tokens, { html, own, made });
+  return made;
+}
+/** The first `most` parts of a text, and behind them those that stand there still of the one that `was` there (box/reading.ts). Each has a box of its own: the browser goes through all that stand beside a new one. */
+export function Drawn({ tokens, most, was }: { tokens: TokensList | null; most: number; was: { tokens: TokensList; most: number } | null }) {
+  const html = useContext(Html), own = useContext(Own), now = tokens && drawingKept(tokens, html, own), before = was && drawingKept(was.tokens, html, own);
+  if (!now) return null;
+  const all = [...now.parts.slice(0, most).map((part) => ({ part, of: now })), ...before ? before.parts.slice(most, was!.most).map((part) => ({ part, of: before })) : []];
+  return <>{all.length === 1 && now.parts.length === 1 ? <Shared.Provider value={now.shared}><Part part={all[0]!.part} /></Shared.Provider>
+    : all.map(({ part, of }, i) => <div key={i} className="some" data-was={of === now ? undefined : ""}><Shared.Provider value={of.shared}><Part part={part} /></Shared.Provider></div>)}</>;
 }
 const Part = memo(({ part }: { part: () => ReactNode }) => part());
 

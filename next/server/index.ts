@@ -19,7 +19,6 @@ import type { Collie } from "./collie.ts";
 import { type Begins, BY_CHANGE, type Counts, delivered, isPressed } from "./counts.ts";
 import { Far } from "./far.ts";
 import { Files, MOST_EDITED, Refused, revoked } from "./files.ts";
-import { FilesElsewhere } from "./files-elsewhere.ts";
 import { Later } from "./later.ts";
 import { Limits } from "./limits.ts";
 import { List } from "./list.ts";
@@ -152,7 +151,6 @@ const BY_GIT = [["no_commits", /invalid reference: HEAD$/m], ["bad_branch", /is 
 const HOSTS = { "content-type": "text/html; charset=utf-8", "content-security-policy": PAGE_POLICY, [NO_CONNECTION[0]]: NO_CONNECTION[1], "cache-control": "no-cache", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" };
 /** What is read or written on this PC's own disk. */
 const DISK = /^\/v1\/(?:worktrees|files|load|limits|updates|panes\/[^/]+\/(?:files|pieces|changes|commands|model))$/;
-const elsewhere = (): Refused => new Refused(404, "elsewhere", "The files of that machine are not on this PC");
 const PANE = /^\/v1\/panes\/([^/]+)\/(?:(answer|message|stop|now|later|files|pieces|seen|terminal|browser(?:\/pieces)?|find|lines|commands|changes|model|aside|writing|work|view)|chat(?:\/([^/]+)(?:\/(\d+))?)?)$/;
 
 /**
@@ -160,7 +158,7 @@ const PANE = /^\/v1\/panes\/([^/]+)\/(?:(answer|message|stop|now|later|files|pie
  * `folder` is where it keeps what must outlive it; without one nothing does. Alerts need it and the `host`. `collie`: whose `runtime`, `chats` and `questions` those given are, where there is one.
  */
 export function createNext(runtime: Runtime, folder: string | null = null, host: Host | null = null, chats = new Chats(runtime), questions = new Questions(runtime, chats), list = new List(runtime, runtime.elsewhere ?? hostname(), 1_000, chats, questions, new Rests(runtime, chats, folder && join(folder, "next-seen.json")), folder && host ? new Limits(folder, () => host.usage() ?? list.wantsLimits ? host.hidden() : null, () => host.order()) : null, host ? (pane) => ({ ...host.muted(pane) && { quiet: true }, finish: host.finish(pane), parent: host.starter?.(pane), context: host.context?.(pane), plan: host.plan?.(pane), page: host.page?.(pane), handed: host.handed?.(pane) }) : undefined, host ? () => ({ run: host.run(), server: host.server(), others: host.others(), usage: host.usage(), stopped: host.stopped?.offers(), settings: host.settings?.(), pins: host.pins?.all(), ...host.pages && { browses: true, pages: held(host.pages) } }) : undefined, () => host?.pulls?.() ?? true), collie: Collie | null = null): Next {
-  const counts = host?.counts, files = new Files([...folder ? [folder] : [], ...host?.kept ?? []]), there = runtime.exec && new FilesElsewhere(runtime.exec, host?.kept ?? []);
+  const counts = host?.counts, files = new Files([...folder ? [folder] : [], ...host?.kept ?? []]);
   const lent = host?.pages && folder ? new Lent(join(folder, "next-page-files")) : null;
   const browsers = host?.pages && new Browsers(host.pages, async (pane, path) => {
     const mine = lent?.takes(path);
@@ -215,16 +213,16 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
     return failure(404, "not_found", entry ? "This entry is not in the pane's conversation" : `There is no chat of ${pane}`);
   }
 
-  /** A file or a folder of this PC, or of the machine it stands for. */
+  /** A file or a folder of this PC. */
   async function file(request: Request, asked: URLSearchParams, until: Until | undefined): Promise<Response> {
     if (isForeign(request)) return failure(403, "cross_site", "Only Ovis itself reads files here");
     const path = asked.get("path") ?? "", pane = asked.get("pane"), access = new AbortController(), done = until?.(() => access.abort());
     try {
       const folder = pane === null ? null : (await runtime.running(pane)).folder;
       if (request.method === "GET") {
-        const read = (path: string): Promise<Response> => asked.has("page") ? (there ?? files).page(path, folder, request.headers.get("if-none-match")) : (there ?? files).read(path, folder, { range: request.headers.get("range"), known: request.headers.get("if-none-match"), download: asked.has("download"), anyLetters: asked.has("letters"), until });
+        const read = (path: string): Promise<Response> => asked.has("page") ? files.page(path, folder, request.headers.get("if-none-match")) : files.read(path, folder, { range: request.headers.get("range"), known: request.headers.get("if-none-match"), download: asked.has("download"), anyLetters: asked.has("letters"), until });
         const answer = await read(path).catch(async (error: unknown) => {
-          if (there || folder === null || !isMissing(error)) throw error;
+          if (folder === null || !isMissing(error)) throw error;
           const meant = await files.meant(path, folder, asked.get("named"), (below, end) => named.ending(below, end)), [one] = meant.files;
           // it may have been written while the others were looked for
           return await read(one !== undefined && meant.files.length === 1 && asked.has("meant") ? one : path).catch((error: unknown) => {
@@ -236,7 +234,6 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
         await answer.body?.cancel();
         throw revoked();
       }
-      if (there) throw elsewhere();
       if (request.headers.get("if-none-match") === "*") {
         const etag = await files.make(path, folder, asked.has("folder") ? "folder" : "file", access.signal);
         named.forget();
@@ -519,7 +516,7 @@ export function createNext(runtime: Runtime, folder: string | null = null, host:
       if (pathname === "/v1/pin") return use("POST") ?? pin(request);
       if (pathname === "/v1/look") return use("POST") ?? look(request, owner);
       if (pathname === "/v1/pages") return use("POST") ?? Response.json({ pages: host?.pages?.left().map(({ id, url, title }) => ({ id, url, title })) ?? [] } satisfies HeldPages, { headers: { "cache-control": "no-store" } });
-      if (runtime.elsewhere && DISK.test(pathname) && !(there && pathname === "/v1/files")) return refusal(elsewhere());
+      if (runtime.elsewhere && DISK.test(pathname)) return failure(404, "elsewhere", "The files of that machine are not on this PC");
       if (pathname === "/v1/layout") return use("POST") ?? change(request, until);
       if (pathname === "/v1/stopped") return use("POST") ?? again(request);
       if (pathname === "/v1/limits") return use("GET") ?? list.readLimits().then(() => new Response(null, { status: 204 }));

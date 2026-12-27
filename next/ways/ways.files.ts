@@ -62,10 +62,16 @@ export const FILE_WAYS: Ways = {
     const turns = await page.evaluate("window.turns") as number[];
     ok(turns.length > 10 && Math.max(...turns) <= 200, `so many blocks came at once: ${turns.join()}`);
     // what an agent wrote meanwhile takes the place of it, and what stands there is read on until then
-    pc.files.set(`${SHOP}/long.md`, `# New\n\n${parts(700)}`);
+    await page.evaluate("{ let before = 0; window.anew = []; window.least = Infinity; new MutationObserver(() => { const all = [...document.querySelectorAll('article h4')], now = all.filter((one) => one.textContent.startsWith('Step')).length; window.least = Math.min(window.least, all.length); if (now > before) window.anew.push(now - before); before = now; }).observe(document.querySelector('article'), { childList: true, subtree: true, characterData: true }); }");
+    pc.files.set(`${SHOP}/long.md`, `# New\n\n${parts(700).replaceAll("## Part", "## Step")}`);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await see(page.getByRole("heading", { name: "New", exact: true }));
-    equal(await page.getByText("Last words.").count(), 0);
+    await until(async () => await page.getByText("Last words.").count() === 0);
+    deepEqual(await page.locator("article h4").allTextContents(), Array.from({ length: 700 }, (_, i) => `Step ${i}`));
+    // that comes part by part too, and the text gets no shorter meanwhile, which would take the reader's place from them
+    const anew = await page.evaluate("window.anew") as number[];
+    ok(anew.length > 10 && Math.max(...anew) <= 60, `so many came at once: ${anew.join()}`);
+    ok(await page.evaluate("window.least") as number >= 690);
   } },
   "a Markdown file that takes too long to read shows its source, and the page goes on": { async walk({ page, pc, open }) {
     // the reader needs half a minute for the first, and the second is one paragraph

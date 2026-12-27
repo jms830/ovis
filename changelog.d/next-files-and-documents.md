@@ -1,7 +1,6 @@
 ### Added
 - In the new screens a Markdown file with several headings has a list of its contents, and a press
   goes to the heading.
-- In the new screens files and folders on another machine of herdr-core open for reading.
 - In the new screens a picture that is open as a file can be copied with one press.
 
 ### Fixed
