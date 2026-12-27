@@ -235,6 +235,16 @@ it("draws the newest picture, passes over those that came while one was read, an
   expect([drawn.length, closed.at(-1)]).toEqual([4, "last"]);
 });
 
+it("tells of each picture once it is drawn, also of one of the same page", async () => {
+  const told: string[] = [], over = line.watch(() => { told.push(drawn.at(-1)!); });
+  for (const name of ["one", "scrolled"]) { last().shows(name); await until(() => drawn.at(-1) === name); }
+  await until(() => told.length === 2);
+  over();
+  last().shows("more");
+  await until(() => drawn.at(-1) === "more");
+  expect(told).toEqual(["one", "scrolled"]);
+});
+
 it("shows nothing any more of what a window stands in front of that has drawn nothing yet", async () => {
   last().shows("page");
   await until(() => line.now().drawn !== null);

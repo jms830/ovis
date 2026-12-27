@@ -1,6 +1,7 @@
 import { type BrowserInput, type BrowserQuery, BrowserWord, type PageAct } from "../../protocol/v1.ts";
 import { uuid } from "../outbox.ts";
 import { openSocket } from "../way.ts";
+import { WAITS_MS } from "./browser-hand.ts";
 
 type Said<T extends BrowserWord["type"]> = Extract<BrowserWord, { type: T }>;
 export type Page = NonNullable<Said<"page">["page"]>;
@@ -42,6 +43,7 @@ const MOST_ACTS = 100, NO_ACTS: readonly PageAct[] = [];
 export class BrowserLine {
   readonly #viewer = uuid();
   readonly #changed = new Set<() => void>();
+  readonly #watching = new Set<() => void>();
   #shown: Shown = { page: undefined, sent: null, uses: true, drawn: null, acts: NO_ACTS, lost: false, failed: null };
   #draw: (picture: ImageBitmap) => void = () => {};
   /** The room there is, and what of it the PC was told. */
@@ -71,6 +73,8 @@ export class BrowserLine {
   #came = 0;
   #next: { bytes: ArrayBuffer; of: Page | null } | null = null;
   #painting = false;
+  /** Until then the picture of before stays. */
+  #held: Promise<unknown> | null = null;
   /** Another one once the page is: a picture that was still being read is of the one before. */
   #round = 0;
 
@@ -119,6 +123,12 @@ export class BrowserLine {
     if ((word.type === "pointer" || word.type === "key") && word.do === "down" && this.#shown.failed !== "stuck") this.fails(null);
     this.#socket.send(JSON.stringify(word));
     return true;
+  };
+  /** Told of each picture once it is drawn, also of one that shows the same page as the last. */
+  readonly watch = (drawn: () => void): (() => void) => { this.#watching.add(drawn); return () => { this.#watching.delete(drawn); }; };
+  /** What comes from now on is drawn once `until` is over, or some time after: the hand of an agent is there first. */
+  readonly holds = (until: Promise<void>): void => {
+    const held: Promise<unknown> = this.#held = Promise.race([until, new Promise((late) => { setTimeout(late, WAITS_MS); })]).then(() => { if (this.#held === held) this.#held = null; });
   };
   readonly seen = (): Seen => { const { drawn } = this.#shown; return drawn && { front: drawn.front, document: drawn.document }; };
   /** Says so itself of what it was not asked for, or null that this is read. */
@@ -239,10 +249,13 @@ export class BrowserLine {
       const socket = this.#socket, frames = this.#came, round = this.#round;
       this.#next = null;
       const picture = await createImageBitmap(new Blob([next.bytes], { type: "image/jpeg" })).catch(() => null);
+      // a person sees at once what they do there
+      if (this.#held && !this.#shown.page?.taken) await this.#held;
       if (picture && round === this.#round) {
         this.#draw(picture);
         // it answers again
         this.#show({ drawn: next.of, ...this.#shown.failed === "stuck" && { failed: null } });
+        for (const drawn of this.#watching) drawn();
       }
       picture?.close();
       if (socket === this.#socket) this.say({ type: "seen", frames });
