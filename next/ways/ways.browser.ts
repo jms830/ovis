@@ -413,6 +413,11 @@ export const BROWSER_WAYS: Ways = {
     step(7, { name: "Never", document: "d2", box: { x: .1, y: .3, width: .2, height: .05 } });
     await see(steps.nth(6));
     equal(await opacity(says), 0);
+    // whoever has the page may still look back
+    await steps.first().click();
+    await see(past.locator("img"));
+    await page.keyboard.press("Escape");
+    await gone(past);
   } },
 
   "a web page beside a chat: an agent that hands its page over waits for an answer wherever somebody is, until they are done there": { ...PC, async walk({ page, pc, open }) {

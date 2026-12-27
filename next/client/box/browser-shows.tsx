@@ -75,7 +75,9 @@ export function Trail({ line, picture, acts, taken, chosen, choose }: { line: Br
   }, [line, stills]);
   // the newest one is in view, unless somebody looks at another
   useEffect(() => { if (chosen === null) row.current?.scrollTo({ left: row.current.scrollWidth }); }, [last, chosen]);
-  useEffect(() => { if (chosen !== null && (taken || !acts.some(({ n }) => n === chosen))) choose(null); }, [acts, chosen, taken]);
+  useEffect(() => { if (chosen !== null && !acts.some(({ n }) => n === chosen)) choose(null); }, [acts, chosen]);
+  // whoever takes the page has it before them, and may look back from there
+  useEffect(() => { if (taken) choose(null); }, [taken]);
   const shown = acts.find(({ n }) => n === chosen), still = shown && all.get(shown.n);
   const buttons = (): HTMLButtonElement[] => [...row.current!.querySelectorAll("button")];
   /** Back to the step that was looked at. */
