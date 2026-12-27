@@ -97,6 +97,15 @@ try {
       await waitUntil(async () => (await paneRead({ paneId: pane, source: "visible", format: "text" })).text === before, "a swipe types nothing into PowerShell");
       console.log("PASS a finger reads PowerShell's history and types nothing");
 
+      // PSReadLine itself fails at the first key on a long prompt that was drawn for another width: it gets a short one first
+      const short = async (): Promise<boolean> => /(?:^|\n)>\s*$/u.test((await paneRead({ paneId: pane, source: "visible", format: "text" })).text);
+      for (let tries = 0; tries < 3 && !await short(); tries++) {
+        await paneSendText(pane, 'function prompt { "> " }; Clear-Host');
+        await paneSendKeys(pane, ["Enter"]);
+        await waitUntil(short, "a short prompt", 5_000).catch(() => undefined);
+      }
+      await waitUntil(short, "PowerShell draws a short prompt");
+
       const word = "\ud55c\uae00\uc785\ub825", composed = intoFile(`'${word}'`), [start, end] = composed.command.split(word) as [string, string];
       await canvas.tap();
       await page.locator("textarea.xterm-helper-textarea:focus").waitFor({ state: "attached" });
