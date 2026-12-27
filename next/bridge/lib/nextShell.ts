@@ -122,7 +122,7 @@ export function nextAddress(url: string, isReady: (serverId: string) => boolean)
   if (!id || !SERVER_ID_PATTERN.test(id) || !isReady(id) || (place.search.length > 1 && place.hash.length > 1)) return null;
   const want = asked(place), pane = want.get("pane"), file = want.get("file");
   if (want.has("new")) {
-    const machine = want.get("machine") ?? "local", work = file || drafted(id, machine) || [...want.keys()].some((name) => !["machine", "ws", "pane", "view", "new", "cwd", "name", "agent", "first", "sidebar"].includes(name)) ? null : newWork(want);
+    const machine = want.get("machine") || "local", work = file || drafted(id, machine) || [...want.keys()].some((name) => !["machine", "ws", "pane", "view", "new", "cwd", "name", "agent", "first", "sidebar"].includes(name)) ? null : newWork(want);
     return work && nextHome(id) + nextPc(id, machine) + work;
   }
   // a link to pair with, a sign-in, a setting or a file in a tab of its own is today's page's own
