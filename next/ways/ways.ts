@@ -7811,21 +7811,55 @@ export const WAYS: Ways = {
     await ends();
   } },
 
+  "a chat read deep in a long answer keeps its place over a reload while the letters of the page come late, and as they come": { size: { width: 1000, height: 800 }, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    const said = Array.from({ length: 90 }, (_, i) => `Line ${i + 1}: ${"long wrapped words that take more than one line of a chat ".repeat(4).slice(0, 100 + i * 7 % 90)}`);
+    pc.chats.set("pay", talk({ type: "user", text: "Explain everything." }, { type: "text", text: said.join("\n\n") }, { type: "user", text: "Thanks." }, { type: "text", text: "Done." }));
+    // letters of the chat that come when this says so, and others until then that are much wider. The page's own may be kept by the browser
+    let come: Promise<void> | undefined;
+    await page.route("**/late-letters.woff2*", async (route) => { await come; await route.fulfill({ path: join(import.meta.dirname, "../client/fonts/sans/latin.woff2"), contentType: "font/woff2" }); });
+    await page.addInitScript(() => {
+      document.fonts.add(new FontFace("Late", `url(/late-letters.woff2?${Math.random()})`));
+      new MutationObserver((_, seen) => {
+        if (!document.head) return;
+        seen.disconnect();
+        document.head.append(Object.assign(document.createElement("style"), { textContent: ".chat p { font-family: Late, monospace !important }" }));
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await framesOf(page, "Line 49:");
+    await open("/pane/pay");
+    const line = page.locator(".chat").getByText(/^Line 49:/), late = (): Promise<boolean> => page.evaluate(() => [...document.fonts].some(({ family, status }) => family === "Late" && status === "loaded"));
+    const high = (): Promise<number> => line.evaluate((one) => one.closest(".row")!.getBoundingClientRect().height), top = async (): Promise<number> => (await line.boundingBox())!.y;
+    await until(late);
+    // its beginning at the edge, and somewhere within it
+    for (const by of [0, 20]) {
+      await line.evaluate((one, by) => { one.scrollIntoView({ block: "start" }); one.closest(".scroller")!.scrollTop += by; }, by);
+      const at = await rest(line), own = await high();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      come = promise;
+      // a worker that has the page asks for them past the route
+      await page.evaluate(async () => { for (const one of await navigator.serviceWorker.getRegistrations()) await one.unregister(); });
+      await page.reload({ waitUntil: "commit" });
+      await see(line);
+      let without = NaN;
+      await until(async () => { const was = without; without = await top(); return without === was; });
+      ok(!await late() && await high() - own > 500, "these letters are not wider");
+      // of one that began above the edge as much is out of sight as before, in letters that take more lines
+      ok(Math.abs(without - at) <= 20, `in other letters it stands at ${without}, and not at ${at}`);
+      resolve();
+      await until(late);
+      await until(async () => Math.abs(await high() - own) < 1);
+      ok(Math.abs(await rest(line) - at) <= 2, `it ended at ${await top()}, and not at ${at}`);
+      const tops = [...new Set((await page.evaluate<{ top: number }[]>("frames")).map(({ top }) => Math.round(top)))];
+      ok(tops.length > 0 && tops.every((one) => Math.abs(one - at) <= 20), `it went from ${Math.round(at)}: ${tops.join(", ")}`);
+    }
+  } },
+
   "a chat read deep in a long answer beside a box keeps its place and width over a reload while the box comes late": { size: { width: 1000, height: 800 }, async walk({ page, pc, open }) {
     pc.gone("question:q1");
     const longAnswer = Array.from({ length: 90 }, (_, i) => `Line ${i + 1}: ${"long wrapped words in a narrow chat beside a box ".repeat(2)}`).join("\n\n");
     pc.chats.set("pay", talk({ type: "user", text: "Explain everything." }, { type: "text", text: longAnswer }, { type: "user", text: "Thanks." }, { type: "text", text: "Done." }));
-    await page.addInitScript(() => {
-      const frames: { top: number; width: number }[] = [];
-      Object.assign(globalThis, { frames });
-      const look = (): void => {
-        const box = document.querySelector(".chat .scroller");
-        const p = box && [...box.querySelectorAll("p")].find((el) => el.textContent?.startsWith("Line 49:"));
-        if (box && p) frames.push({ top: p.getBoundingClientRect().top, width: Math.round(box.clientWidth) });
-        requestAnimationFrame(look);
-      };
-      look();
-    });
+    await framesOf(page, "Line 49:");
     await open("/pane/pay/file/README.md");
     await see(page.locator("[data-box]").getByText("checkout-api"));
     const line = page.locator(".chat").getByText(/^Line 49:/), scroller = page.locator(".chat .scroller");
@@ -15931,6 +15965,17 @@ export async function openList(page: Page, open: Way["open"]): Promise<void> {
   await page.evaluate(() => { window.name = "anew"; });
   await open("/");
 }
+/** Writes down where the paragraph that begins so stands in each picture of the page, once that is drawn: what a script still mends before nobody sees. */
+const framesOf = (page: Page, begins: string): Promise<unknown> => page.addInitScript((begins) => {
+  const frames: { top: number; width: number }[] = [], { port1: drawn, port2: next } = new MessageChannel();
+  Object.assign(globalThis, { frames });
+  drawn.onmessage = () => {
+    const box = document.querySelector(".chat .scroller"), p = box && [...box.querySelectorAll("p")].find((one) => one.textContent.startsWith(begins));
+    if (box && p) frames.push({ top: p.getBoundingClientRect().top, width: Math.round(box.clientWidth) });
+    requestAnimationFrame(() => { next.postMessage(0); });
+  };
+  next.postMessage(0);
+}, begins);
 export const box = (page: Page): Locator => page.locator(".composer textarea");
 /** As if somebody had turned on in today's settings what stands over the message box. */
 const offers = (page: Page): Promise<unknown> => page.addInitScript(`localStorage.setItem("ovis:settings", '{"showQuickReplies":true,"suggestionChip":true}')`);
