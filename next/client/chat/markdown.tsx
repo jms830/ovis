@@ -86,6 +86,8 @@ function drawingKept(tokens: TokensList, html: AsHtml, own: boolean): Made {
 /** The first `most` parts of a text, and behind them those that stand there still of the one that `was` there (box/reading.ts). Each has a box of its own: the browser goes through all that stand beside a new one. */
 export function Drawn({ tokens, most, was }: { tokens: TokensList | null; most: number; was: { tokens: TokensList; most: number } | null }) {
   const html = useContext(Html), own = useContext(Own), base = useId(), now = tokens && drawingKept(tokens, html, own), before = was && drawingKept(was.tokens, html, own);
+  // what was wanted in a text is not wanted in the one that takes its place
+  useLayoutEffect(() => () => { if (wanted?.place.startsWith(base)) wanted = null; }, [tokens, base]);
   if (!now) return null;
   const all = [...now.parts.slice(0, most).map((part) => ({ part, of: now })), ...before ? before.parts.slice(most, was!.most).map((part) => ({ part, of: before })) : []];
   return <>{all.length === 1 && now.parts.length === 1 ? now.drawn(base, <Part part={all[0]!.part} />)
@@ -139,7 +141,8 @@ function goTo(place: HTMLElement | null): void {
 }
 /** Where somebody wants to go in a long text of which that part is not drawn yet, until it is, or they do something else. `from`: the number they pressed. */
 let wanted: { place: string; from?: HTMLElement } | null = null;
-for (const kind of ["wheel", "pointerdown", "keydown"]) addEventListener(kind, () => { wanted = null; }, { capture: true, passive: true });
+// a screen reader presses without a finger or a key: its click comes here before it is heard where it was meant
+for (const kind of ["wheel", "pointerdown", "keydown", "click"]) addEventListener(kind, () => { wanted = null; }, { capture: true, passive: true });
 /** The name of the place where the first number of a note stands. */
 const numberOf = (place: string): string => `${place} number`;
 /** For what stands at `place`, which may be the one that is wanted. */

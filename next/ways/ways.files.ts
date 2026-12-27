@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import type { Page } from "playwright-core";
 import type { Way } from "./run.ts";
+import { talk } from "./shop.ts";
 import { gone, see, until, type Ways } from "./ways.ts";
 
 /** What a person does with one file: reads a long one, goes to a heading in it, takes a picture along. */
@@ -108,6 +109,27 @@ export const FILE_WAYS: Ways = {
     await see(page.getByText("It grew again."));
     await until(() => at(".footnote-ref"));
     deepEqual(await page.evaluate("[window.early, window.gone.includes(true)]"), [[true], false]);
+    // and what was wanted in a text that is gone leads nowhere in the ones after it: its last number is pressed as its note is gone already
+    await page.evaluate("window.early = []; document.activeElement.blur(); window.press = { what: '[data-was] .footnote-ref', lacks: '[data-was] .footnote' }; undefined");
+    for (const name of ["Third", "Fourth"]) {
+      pc.files.set(`${SHOP}/note.md`, `It grew.[^1]\n\n${parts(300).replaceAll("## Part", `## ${name}`)}[^1]: The ${name} office`);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await see(page.getByText(`The ${name} office`));
+      await until(async () => await page.locator("[data-was]").count() === 0);
+    }
+    deepEqual(await page.evaluate("[window.early, document.activeElement.matches('.footnote')]"), [[true], false]);
+  } },
+  "whoever goes on in the chat is not brought back to the footnote of a file that comes only then": { ...PC, async walk({ page, pc, open }) {
+    pc.gone("question:q1");
+    pc.chats.set("pay", talk({ type: "user", text: "Why?" }, { type: "text", text: "It fell.[^1] See docs/long.md.\n\n[^1]: From the shop" }));
+    await open();
+    await see(page.getByText("From the shop"));
+    // both are pressed as a screen reader does it, in the turn in which the file's number comes
+    await page.evaluate("window.both = false; new MutationObserver(() => { const one = document.querySelector('.of-file .footnote-ref[data-note]'); if (!one || window.both) return; window.both = document.querySelector('.of-file .footnote') === null; one.click(); document.querySelector('.chat .footnote-ref').click(); }).observe(document, { childList: true, subtree: true }); undefined");
+    pc.files.set(`${SHOP}/docs/long.md`, `It grew.[^1]\n\n${parts(300)}[^1]: From the office`);
+    await page.getByRole("log").getByRole("link", { name: "long.md" }).click();
+    await see(page.locator(".of-file").getByText("From the office"));
+    deepEqual(await page.evaluate("[window.both, document.activeElement.matches('.chat .footnote')]"), [true, true]);
   } },
   "a Markdown file that takes too long to read shows its source, and the page goes on": { async walk({ page, pc, open }) {
     // the reader needs half a minute for the first, and the second is one paragraph
