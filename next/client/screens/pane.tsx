@@ -1,5 +1,5 @@
 import { Bot, CircleHelp, Ellipsis, ExternalLink, FolderOpen, GitBranch, GitCompare, GitPullRequest, Globe, Link, type LucideIcon, Menu, MessageCircle, Monitor, Search, SquareTerminal, Undo2 } from "lucide-react";
-import { type ComponentType, type MouseEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentType, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SCREENS } from "../../protocol/first.ts";
 import { panesIn } from "../../protocol/shape.ts";
 import { COLLIE, type Pane } from "../../protocol/v1-first.ts";
@@ -47,7 +47,7 @@ const useSteps = later(() => import("../steps.ts"));
 const PHONE = Math.min(screen.width, screen.height) < 500 && matchMedia("(pointer: coarse)").matches;
 
 /** What a face of a pane is given. `front`: it is the one shown of the pane the address names, and so what somebody types into. `behind`: the other face covers it. `offer` puts what else can be done with it into the pane's menu. */
-export interface FaceProps extends ScreenProps { pc: PcView; pane: Pane; front: boolean; behind: boolean; terminalStatus?: (text: string) => void; offer: ((choices: readonly Choice[]) => void) | undefined }
+export interface FaceProps extends ScreenProps { pc: PcView; pane: Pane; front: boolean; behind: boolean; terminalStatus?: (text: string) => void; terminalNotice?: (notice: ReactNode) => void; offer: ((choices: readonly Choice[]) => void) | undefined }
 
 /** The engine that draws a terminal is as large as all the rest: it comes with the first terminal somebody opens. It is asked for with its letters as they begin to press: to read them takes about as long as a press. */
 export const useTerminal = later(() => import("../terminal/face.tsx"));
@@ -117,7 +117,7 @@ export function PaneScreen(props: ScreenProps) {
   const away = pc !== undefined && isAway(pcs, pc), elsewhere = waitingAfter(pcs, `${address}|${at["pane"]}`);
   const waiting = elsewhere.length + (pane?.agent && !collie && halts(pane) && !away ? 1 : 0);
   /** The PC answers, but not what runs the terminals there: with the list folded away nothing else tells that. */
-  const [terminalStatus, tellTerminal] = useState("");
+  const [terminalStatus, tellTerminal] = useState(""), [terminalNotice, tellTerminalNotice] = useState<ReactNode>(null);
   const stuck = pc && isOn(pc) ? (why?.troubleOf(pc) || (shown === "terminal" && terminalStatus)) : "";
   // the open list and the foot of a wide window say it themselves
   const count = narrow && !covered ? elsewhere.length : 0;
@@ -218,6 +218,7 @@ export function PaneScreen(props: ScreenProps) {
           {roomy && <AlertButton {...alerts} />}
           {more}
         </div>
+        {narrow && <div className="pointer-events-none absolute inset-0 z-20 flex items-center bg-chrome px-safe-2">{terminalNotice}</div>}
       </header>
       {menu && pc && pane && workspace && <menu.PaneMenu key={`menu ${home}`} {...{ pc, workspace, layout, offered }} shown={pane} />}
       {steps && !covered && pc && pane && workspace && <steps.Steps {...{ pcs, pc, workspace, pane, layout }} />}
@@ -231,7 +232,7 @@ export function PaneScreen(props: ScreenProps) {
           beside={boxed ? { from: open.map(({ pane }) => pane), draw: (size, resize) => loaded && <loaded.Boxes pc={pc} pane={pane} workspace={home} boxes={open} busy={busy} size={size} resize={resize} /> } : null}
           head={!narrow && tab && !(PHONE && "pane" in tab.shape) ? (one) => <Head pc={pc} workspace={workspace!} tab={tab} pane={one} on={one === pane} layout={layout} asks={menu !== null} turn={turnOf(one)}
             status={!one.agent || away ? null : standOf(seen, `${address}|${one.id}`, one)} /> : undefined}
-          face={(one) => <><Restarted key={`stopped ${address}|${one.id}`} pcs={[pc]} pane={one.id} />{one.unrestored ? why ? <why.Unrestored pane={one} /> : <Awaited part={useAway} /> : <Faces {...props} terminalStatus={tellTerminal} pc={pc} pane={one} shown={faceShown(one)} front={one === pane && !covered} offer={one === pane ? offer : undefined} />}</>} /></div>
+          face={(one) => <><Restarted key={`stopped ${address}|${one.id}`} pcs={[pc]} pane={one.id} />{one.unrestored ? why ? <why.Unrestored pane={one} /> : <Awaited part={useAway} /> : <Faces {...props} terminalStatus={tellTerminal} terminalNotice={narrow ? tellTerminalNotice : undefined} pc={pc} pane={one} shown={faceShown(one)} front={one === pane && !covered} offer={one === pane ? offer : undefined} />}</>} /></div>
       </div> : <p className="m-auto p-8 text-center text-dim"><None pcs={pcs} pc={pc} />{pc?.connection === "update" && <> <a className="text-accent" href={today(address, at["pane"], shown || "chat")}>{t.openInOld}</a></>}{last && <> <a className="text-accent" href={last} data-replace>{t.toLast}</a></>}</p>}
       {!narrow && pc && <footer ref={stands} {...shows("status_bar")} className="flex h-7 flex-none items-center gap-3 bg-chrome px-3 text-xs text-text">
         <span className="flex min-w-0 items-center gap-1"><Monitor size={14} className="flex-none text-dim" /><b className="truncate font-medium">{pc.name}</b>{workspace && <span className="truncate">› {workspace.name}</span>}</span>

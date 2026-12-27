@@ -1,4 +1,5 @@
 import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { panesIn } from "../protocol/shape.ts";
@@ -545,16 +546,20 @@ export const TERMINAL_WAYS: Ways = {
     await page.keyboard.type("once");
     const note = page.getByText("Waiting for the PC to confirm input…", { exact: true });
     await see(note);
-    const outside = async (edge: "bottom" | "top"): Promise<boolean> => {
+    const outside = async (): Promise<boolean> => {
       const area = await canvas(page).boundingBox(), bounds = await note.boundingBox();
       if (!area || !bounds) return false;
-      const middle = area.y + area.height / 2;
-      return edge === "bottom" ? bounds.y > middle : bounds.y + bounds.height < middle;
+      return bounds.y + bounds.height <= area.y || bounds.y >= area.y + area.height;
     };
-    await until(() => outside("bottom"));
+    await until(outside);
+    const evidence = process.env["UI_EVIDENCE_DIR"];
+    if (evidence) { mkdirSync(evidence, { recursive: true }); await page.screenshot({ path: `${evidence}/8438-phone-keyboard-down.png` }); }
+    await keyboard(page, true);
+    await until(outside);
+    if (evidence) await page.screenshot({ path: `${evidence}/8438-phone-keyboard-up.png` });
     terminal.print("\x1b[999;1HAllow this command?");
     await shows(page, "Allow this command?");
-    await until(() => outside("top"));
+    await until(outside);
     equal(terminal.typed, "once");
   } },
 

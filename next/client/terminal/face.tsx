@@ -16,7 +16,7 @@ import { cameAlone, go, overlays } from "../go.ts";
 import { useHanded } from "../handed.ts";
 import { press, useKey, written } from "../keys.ts";
 import { type Attached, openedIn } from "../outbox.ts";
-import { useNarrow, useNow } from "../parts.tsx";
+import { useNow } from "../parts.tsx";
 import { isOn, linkTo, pcOf, questionIn } from "../pcs.ts";
 import { isHeic } from "../photo.ts";
 import { handOver, leave, typesAhead } from "../typed-ahead.ts";
@@ -56,7 +56,7 @@ const SILENT_MS = 4_000;
 export const engine = fetchEngine().catch(() => {});
 
 /** The face of a pane that is its terminal. */
-export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, terminalStatus }: FaceProps) {
+export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, terminalStatus, terminalNotice }: FaceProps) {
   const room = useRef<HTMLDivElement>(null), host = useRef<HTMLDivElement>(null);
   // the old client keeps what was sent by the PC's id
   const { address } = pc, { id } = pane, keeps = pcOf(pc)?.runtime === "herdr-core", machine = oldName(address), draftKey = `${address}|${id}|line`;
@@ -82,7 +82,7 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, term
   watch.current = pc.watch;
   const [box, setBox] = useState<TerminalBox | null>(null), [finding, find] = useState(0), [round, anew] = useState(0);
   // herdr 1 finds it for all who look, and does nothing for who may only look
-  const [{ broken, ready }, line] = useBox(box), { types } = line, finds = keeps || types;
+  const [shown, line] = useBox(box), { broken, ready } = shown, { types } = line, finds = keeps || types;
   const input = line.unsure !== null ? t.checkInput : line.held !== null ? t.inputHeld : line.confirming ? t.confirmInput : "";
   const opening = line.state === "opening" || line.state === "live" && (!ready || !line.caught);
   const status = broken ? t.notDrawn : input || (line.state === "lost" ? t.comesBack
@@ -93,6 +93,12 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, term
     terminalStatus(status);
     return () => { clearTimeout(later); terminalStatus(""); };
   }, [front, terminalStatus, status, opening]);
+  useLayoutEffect(() => {
+    if (!terminalNotice) return;
+    if (!touch || !box) { terminalNotice(null); return; }
+    terminalNotice(<Notices outside box={box} line={line} shown={shown} again={() => anew(round + 1)} trouble={troubleAt(pcs, pc)}>{noticeItems}</Notices>);
+    return () => terminalNotice(null);
+  }, [terminalNotice, touch, box, line, shown, round]);
   useKey("find", box && offer && finds ? () => find((asked) => asked + 1) : undefined);
   useKey("up", box && front ? () => box.turnPage(-1) : undefined);
   useKey("down", box && front ? () => box.turnPage(1) : undefined);
@@ -143,18 +149,19 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, term
     box!.unmark();
     drafts.put(to, { ...draft, text: all });
   } : null;
+  const noticeItems = <>{opened?.what.kind === "message" && <Said><span className="min-w-0 flex-1 truncate">{t.viewOf(opened.what.text.trim().split(/\s/)[0]!)}</span>
+    <a className={`${SMALL} grid place-items-center bg-hover text-strong`} href={linkTo(pc, id, "")} data-replace>{t.backToChat}</a>
+    <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => outbox.forget(opened.request)}>{t.dismiss}</button></Said>}
+    {unheard?.what.kind === "message" && <Said><span className="min-w-0 flex-1 truncate">{t.startedWith(unheard.what.text)}</span>
+      <button type="button" className={`${SMALL} bg-hover text-strong`} onMouseDown={(event) => event.preventDefault()} onClick={() => void copyTold((unheard.what as { text: string }).text, "text")}>{t.copyWords}</button>
+      <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => outbox.forget(unheard.request)}>{t.dismiss}</button></Said>}
+    {handed && handed.at !== past && <Said><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">“{handed.reason}”{!handed.href && !pc.watch && ` ${t.atComputer}`}</span>
+      {handed.href && <a className={`${SMALL} grid place-items-center bg-hover text-strong`} href={handed.href}>{t.showIt}</a>}
+      <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => setPast(handed.at)}>{t.dismiss}</button></Said>}</>;
   return (
     <section className="terminal relative flex min-h-0 flex-1 flex-col px-safe-0" style={{ background: colorsNow().background }}>
       <div ref={room} data-finding={(finding > 0 && !keys) || undefined} className="pane-canvas group/canvas relative min-h-0 flex-1 overflow-hidden"><div className="pane-frame h-full"><div ref={host} className="pane-terminal h-full" /></div>
-        {box && <Over box={box} quote={quote} again={() => anew(round + 1)} trouble={troubleAt(pcs, pc)}>{opened?.what.kind === "message" && <Said><span className="min-w-0 flex-1 truncate">{t.viewOf(opened.what.text.trim().split(/\s/)[0]!)}</span>
-          <a className={`${SMALL} grid place-items-center bg-hover text-strong`} href={linkTo(pc, id, "")} data-replace>{t.backToChat}</a>
-          <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => outbox.forget(opened.request)}>{t.dismiss}</button></Said>}
-          {unheard?.what.kind === "message" && <Said><span className="min-w-0 flex-1 truncate">{t.startedWith(unheard.what.text)}</span>
-            <button type="button" className={`${SMALL} bg-hover text-strong`} onMouseDown={(event) => event.preventDefault()} onClick={() => void copyTold((unheard.what as { text: string }).text, "text")}>{t.copyWords}</button>
-            <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => outbox.forget(unheard.request)}>{t.dismiss}</button></Said>}
-          {handed && handed.at !== past && <Said><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">“{handed.reason}”{!handed.href && !pc.watch && ` ${t.atComputer}`}</span>
-            {handed.href && <a className={`${SMALL} grid place-items-center bg-hover text-strong`} href={handed.href}>{t.showIt}</a>}
-            <button type="button" className={`${SMALL} text-dim`} onMouseDown={(event) => event.preventDefault()} onClick={() => setPast(handed.at)}>{t.dismiss}</button></Said>}</Over>}{!keys && bar}{box && offer && <Offers box={box} offer={offer} finds={finds} />}</div>
+        {box && <Over box={box} quote={quote} again={() => anew(round + 1)} trouble={troubleAt(pcs, pc)}>{noticeItems}</Over>}{!keys && bar}{box && offer && <Offers box={box} offer={offer} finds={finds} />}</div>
       <div className={`relative flex-none ${keys && bar ? "min-h-13" : ""}`}><Under box={box} at={`${address}/v1/panes/${encodeURIComponent(id)}`} pc={machine} drafts={drafts} draftKey={draftKey} room={room} keys={keys} front={front} finding={finding > 0} quote={quote} tellsPastes={keeps || pane.agent !== null} />{keys && bar}</div>
     </section>
   );
@@ -188,8 +195,8 @@ function Over({ box, quote, again, trouble, children }: { box: TerminalBox; quot
   const [shown, line] = useBox(box);
   const { above, foreign, theirs, asked, copy, note, marked } = shown;
   return <>
-    <Notices {...{ box, line, shown, again, trouble }}>{children}{copy !== null && <Said><span className="min-w-0 flex-1 truncate">{copy.all ?? t.wantsCopy}</span><button type="button" className={`${SMALL} bg-hover`} onClick={() => void box.copy(copy.text)}>{copy.all ? t.copyAll : t.copy}</button><button type="button" className={`${SMALL} text-dim`} onClick={() => box.uncopied()}>{t.dismiss}</button></Said>}
-      {marked && quote && <button type="button" className="pointer-events-auto flex min-h-8.5 items-center gap-2 self-center rounded-lg border border-hair-strong bg-raised px-3 text-sm font-medium text-strong shadow-card" onMouseDown={(event) => event.preventDefault()} onClick={() => quote(marked)}><Quote size={16} />{t.quote}</button>}</Notices>
+    {!touch && <Notices {...{ box, line, shown, again, trouble }}>{children}</Notices>}{copy !== null && <Said><span className="min-w-0 flex-1 truncate">{copy.all ?? t.wantsCopy}</span><button type="button" className={`${SMALL} bg-hover`} onClick={() => void box.copy(copy.text)}>{copy.all ? t.copyAll : t.copy}</button><button type="button" className={`${SMALL} text-dim`} onClick={() => box.uncopied()}>{t.dismiss}</button></Said>}
+      {marked && quote && <button type="button" className="pointer-events-auto flex min-h-8.5 items-center gap-2 self-center rounded-lg border border-hair-strong bg-raised px-3 text-sm font-medium text-strong shadow-card" onMouseDown={(event) => event.preventDefault()} onClick={() => quote(marked)}><Quote size={16} />{t.quote}</button>}
     {note !== null && <p className="pointer-events-none absolute inset-x-0 bottom-3 z-10 mx-auto w-max max-w-[90%] rounded-2xl border border-hair-strong bg-raised px-3 py-1.5 text-center text-sm shadow-card [overflow-wrap:anywhere]" role="status">{note}</p>}
     {above && <button type="button" className={ROUND} aria-label={t.toEnd} title={t.toEnd} onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()}
       // a glide that a finger stops takes the click with it in Chromium. One from a keyboard has none of the pointer's
@@ -206,23 +213,18 @@ const Said = ({ children }: { children: ReactNode }) =>
 const SAY_MS = 1_500, DIM_MS = 4_000;
 
 /** What stands between a person and the terminal, over its first lines, one under another: nothing here moves it. */
-function Notices({ children, ...given }: Parameters<typeof said>[0] & { children: ReactNode }) {
+function Notices({ children, outside = false, ...given }: Parameters<typeof said>[0] & { children: ReactNode; outside?: boolean }) {
   const [, tick] = useState(0), { line: { state, since }, shown: { ready, grid } } = given;
-  const input = state === "live" && (given.line.confirming || given.line.held !== null || given.line.unsure !== null);
-  const narrow = useNarrow(), [upper, setUpper] = useState(false);
-  const follow = narrow && input && !given.shown.above;
-  useLayoutEffect(() => {
-    if (follow) return given.box.view.watchCursorHalf(setUpper);
-  }, [given.box, follow]);
   const away = state === "opening" || state === "lost", waits = away || (state === "live" && !ready);
   useEffect(() => {
     if (!waits) return;
     const timer = setInterval(() => tick((n) => n + 1), 500);
     return () => clearInterval(timer);
   }, [waits]);
+  if (outside) return <div className="pointer-events-none flex min-h-11 w-full items-center justify-center">{said(given)}{children}</div>;
   return <>
     {waits && grid && Date.now() - since > DIM_MS && <div className="pointer-events-none absolute inset-0 bg-bg opacity-50" />}
-    <div className={`pointer-events-none absolute inset-x-2 ${follow && upper ? "bottom-2" : "top-2 group-data-finding/canvas:top-14"} z-10 mx-auto flex max-w-140 flex-col gap-1.5`}>{said(given)}{children}</div>
+    <div className="pointer-events-none absolute inset-x-2 top-2 group-data-finding/canvas:top-14 z-10 mx-auto flex max-w-140 flex-col gap-1.5">{said(given)}{children}</div>
   </>;
 }
 

@@ -193,16 +193,14 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
   const wordsOf = (row: number): string => { const rows = text.active(); return rows.getLine(rows.baseY + row)?.translateToString() ?? ""; };
   /** Where the view was last put and what for, and the row the cursor was in with its words. */
   let stood: Edges & { top: number; at: number; words: string } | null = null;
-  let cursorHalf: ((upper: boolean) => void) | null = null;
   const follow = (): void => {
     const loose = !fold.active && larger();
     host.toggleAttribute("data-adopted-grid", loose);
     // for what the graphics card draws (webgl/place.ts). Today's screens set only the first one, also each time their window is left: their letters would jump with it
     host.toggleAttribute("data-larger-grid", loose);
     term.setNativeScroll(options.touch && !loose && !fold.active);
-    if (moved) { cursorHalf?.(false); return raise(); }
+    if (moved) return raise();
     if (!settled.ready()) return;
-    cursorHalf?.(text.cursorY < term.rows / 2);
     let top = 0;
     if (fold.active || loose) {
       const last = lastRow(), line = grid.offsetHeight / term.rows, edge = (row: number): number => grid.offsetTop + (row + 1) * line;
@@ -559,17 +557,6 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       const line = text.getLine(text.viewportY + row);
       return Array.from({ length: term.cols }, (_, col) => { const cell = line?.getCell(col); return cell?.getWidth() === 0 ? "" : cell?.getChars() || " "; });
     }),
-    /** While a notice is visible, keep it out of the half that holds the cursor. */
-    watchCursorHalf(tell: (upper: boolean) => void): () => void {
-      cursorHalf = tell;
-      follow();
-      const onScroll = (): void => follow();
-      host.addEventListener("scroll", onScroll, true);
-      return () => {
-        host.removeEventListener("scroll", onScroll, true);
-        if (cursorHalf === tell) { cursorHalf = null; tell(false); }
-      };
-    },
     /** where on the page its rows show, and how high one is */
     get place(): { top: number; bottom: number; row: number } {
       const box = grid.getBoundingClientRect(), room = host.getBoundingClientRect();
