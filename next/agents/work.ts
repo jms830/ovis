@@ -104,7 +104,7 @@ export class Work {
     if (item.type === "over" && item.at && this.#at && !this.#at.asks) this.#at.to = Math.max(this.#at.to, item.at);
     if (begins || item.type === "over") { rests(); this.#questions.clear(); }
     if (asks) this.#questions.add(item.call);
-    if (item.type === "answer" && this.#questions.delete(item.call) && item.at && this.#at) { rests(); this.#at = { from: item.at, to: item.at }; }
+    if (item.type === "answer" && this.#questions.delete(item.call) && item.at && this.#at) { rests(); this.#at = { from: item.at, to: item.at, asks: this.#questions.size > 0 }; }
     if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
     if (this.#at?.asks && item.at > this.#at.to) rests();
     this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: asks || (item.type === "text" && item.asks === true) || (this.#at?.asks === true && this.#at.to === item.at) };

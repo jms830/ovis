@@ -294,4 +294,8 @@ it("tells what Claude wrote for whoever comes back, without how that is turned o
   const beside = join(folder, `${crypto.randomUUID()}.jsonl`), calls = (seconds: number, id: string, name: string): Json => line({ type: "assistant", timestamp: at(seconds), message: { content: [{ type: "tool_use", id, name, input: {} }] } });
   writeFileSync(beside, [asks(0), calls(10, "q", "AskUserQuestion"), calls(11, "r", "Read"), line({ type: "user", timestamp: at(3_600), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "q", content: "Red" }] } }), answers(3_660)].map((value) => `${JSON.stringify(value)}\n`).join(""));
   expect((await records.work!(beside, true)).worked).toBeWithin(69_000, 72_000);
+  // of two that are asked together the wait lasts until both are answered
+  const two = join(folder, `${crypto.randomUUID()}.jsonl`), says = (seconds: number, id: string): Json => line({ type: "user", timestamp: at(seconds), message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Red" }] } });
+  writeFileSync(two, [asks(0), calls(10, "q", "AskUserQuestion"), calls(10, "r", "AskUserQuestion"), says(1_800, "q"), says(3_600, "r"), answers(3_660)].map((value) => `${JSON.stringify(value)}\n`).join(""));
+  expect((await records.work!(two, true)).worked).toBeWithin(69_000, 72_000);
 });
