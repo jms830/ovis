@@ -11,6 +11,8 @@ const PC = { size: { width: 1440, height: 900 }, device: { platform: "Linux x86_
 const path = (page: Page): string => new URL(page.url()).pathname;
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const agent = (page: Page): Locator => page.getByRole("combobox", { name: "Agent", exact: true });
+/** The PC has told of its agents, and this one is chosen. */
+const does = (page: Page, name: string): Promise<void> => until(async () => await agent(page).innerText() === name);
 const keep = (on: Locator): Promise<void> => on.evaluate((el) => { Object.assign(el, { kept: true }); });
 const kept = (on: Locator): Promise<boolean> => on.evaluate((el) => (el as unknown as { kept?: boolean }).kept === true);
 const active = (on: Locator): Promise<boolean> => on.evaluate((el) => el.contains(el.ownerDocument.activeElement));
@@ -171,6 +173,7 @@ export const NEW_WAYS: Ways = {
     pc.agents = pc.agents.map((one) => ({ ...one, first: true }));
     await open("/new?cwd=%2Fhome%2Fme%2Fshop&name=Fix+backup&agent=codex&first=Look+at+the+backup");
     await see(told.filter({ hasText: "Filled in by a link." }));
+    await does(page, "Codex");
     deepEqual([await folder.inputValue(), await name.inputValue(), await agent(page).innerText(), await field(page, "First message (optional)").inputValue()], ["/home/me/shop", "Fix backup", "Codex", "Look at the backup"]);
     equal(new URL(page.url()).search, "");
     // an Enter that was meant for the page before begins nothing
@@ -182,6 +185,7 @@ export const NEW_WAYS: Ways = {
     await page.reload();
     await see(popup);
     equal(await name.inputValue(), "Fix the nightly backup");
+    await does(page, "Codex");
     equal(begun(), before);
     await name.fill("Fix it tonight");
     await name.press("Enter");
@@ -189,6 +193,7 @@ export const NEW_WAYS: Ways = {
     // so does what they choose
     await open("/new?name=Chosen");
     await see(told.filter({ hasText: "Filled in by a link." }));
+    await until(async () => !(await agent(page).innerText()).startsWith("Looking"));
     await name.press("Enter");
     equal(begun(), before + 1);
     await picks(page, "Codex");
@@ -215,6 +220,7 @@ export const NEW_WAYS: Ways = {
       await open("/new");
       await see(popup);
     }
+    await until(async () => !(await agent(page).innerText()).startsWith("Looking"));
     await name.press("Enter");
     await see(popup);
     equal(begun(), before);
