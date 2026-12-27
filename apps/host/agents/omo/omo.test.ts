@@ -679,6 +679,13 @@ it("knows that several conversations are open in a folder, but not of one that t
   expect(crowded(process.pid)).toBe(false);
   // its own folder for them, where nobody looks
   expect(omoCrowded(cwd, [{ pid: process.pid, argv: ["omo", "--session-dir", "/other"] }], home)).toBe(true);
+  // or its settings name one: once the last one here has ended, no folder of holders is left to tell
+  mkdirSync(join(home, ".omo", "agent"), { recursive: true });
+  for (const [name, said, is] of [["settings.json", { theme: "dark" }, false], ["settings.jsonc", { sessionDir: "~/sessions" }, true]] as const) {
+    writeFileSync(join(home, ".omo", "agent", name), JSON.stringify(said));
+    expect(crowded(process.pid)).toBe(is);
+    rmSync(join(home, ".omo", "agent", name));
+  }
   holdSession(dir, "mine", process.pid, cwd);
   holdRecord(dir, "ended", 2 ** 30, { pid: 2 ** 30, processStartedAtMs: 1, cwd });
   // an OmO notes what it holds here, and omoHeldRecord could not say which file that is; a launcher notes nothing
