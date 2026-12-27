@@ -128,7 +128,7 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
     off.push(() => target.removeEventListener(type, listener as EventListener, how));
   };
   let secret: string | null = null;
-  let inputs = 0, over = false;
+  let inputs = 0, keys = 0, over = false;
   const term = new GhosttyTerminal({
     fontFamily: options.font, fontSize: options.size, theme: options.colors, cursorStyle: "block", cursorBlink: true,
     minimumContrastRatio: 4.5, macOptionClickForcesSelection: true, secretUp: () => secret !== null, syncHoldSrtt: options.roundTrip,
@@ -175,6 +175,7 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
   const isSecret = (): boolean => { reads.now(); return secret !== null; };
   const typing = attachTyping(term, host, isSecret, { ...options, typed: (bytes, mouse, whole) => {
     inputs++;
+    if (!mouse) keys++;
     if (!mouse && !over) back();
     options.typed(bytes, mouse, whole);
   } });
@@ -472,10 +473,11 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
     /** Shows `screen` in place of what is there, without an empty frame between. */
     show: (screen: Screen): Promise<void> => screen.kept ? inTurn(() => resize(screen), true) : inTurn(() => new Promise((done) => {
       const { columns, rows, bytes, history } = screen;
-      let read: Place | null = null;
+      let read: Place | null = null, typed = 0;
       term.write("", () => {
-        // who was away for long gets all of it anew, and reads on where they were
+        // who was away for long gets all of it anew, and reads on where they were, unless they type meanwhile
         read = term.reads();
+        typed = keys;
         // a syllable that is being composed goes to the same program
         term.reset(true);
         typing.reset();
@@ -486,7 +488,7 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
       term.write(bytes, () => {
         again = false;
         read ??= screen.reads?.() ?? null;
-        if (read) term.readOn(read);
+        if (read && typed === keys) term.readOn(read);
         done();
       });
     })),
