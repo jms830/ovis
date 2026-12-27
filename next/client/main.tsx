@@ -323,6 +323,8 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
   const connection = useSyncExternalStore(all.subscribe, () => ownOf(all.views()).connection), [out, setOut] = useState(() => recall(OUT) !== null);
   /** What the PC told over the line of before says nothing of whoever has signed out since. */
   const [stale, setStale] = useState(false), refused = useRef(false);
+  /** Somebody asked in this window to be let in. `tried` counts what an address brought in vain, which a new door says. */
+  const asked = useRef(false), [tried, setTried] = useState(0);
   const open = connection === "live" && !stale, shut = connection === "signed_out" || out, part = useDoor(shut);
   if (shut !== out) setOut(shut);
   // the door did not come, and is not needed any more
@@ -332,20 +334,28 @@ function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
     if (connection === "signed_out" && !refused.current) { refused.current = true; remember(OUT, "1"); }
     else if (open) { refused.current = false; remember(OUT, null); }
   }, [connection, open]);
-  useEffect(() => { if (shut) document.title = "Ovis"; }, [shut]);
+  useEffect(() => { asked.current = false; if (shut) document.title = "Ovis"; }, [shut]);
   useEffect(() => {
     // the line of this window goes on for whoever has signed out in another one: only a new one asks who this is
     const shuts = (): void => { setOut(true); setStale(ownOf(all.views()).connection === "live"); all.wake(true); };
     const told = ({ key, newValue }: StorageEvent): void => { if (key === OUT) { if (newValue === null) all.wake(true); else shuts(); } };
     const ended = all.subscribe(() => { if (ownOf(all.views()).connection !== "live") setStale(false); });
     // a token that is put behind the address of a page that stands loads nothing
-    const brought = (): void => { const key = takeKey(); if (key) void useDoor.get().then(({ enter }) => enter(key)).then(() => all.wake(true), (error: unknown) => { console.warn(error); }); };
+    const brought = (): void => {
+      const key = takeKey();
+      if (!key) return;
+      asked.current = true;
+      useDoor.get().then(({ enter }) => enter(key)).then((isIn) => {
+        if (!isIn) { asked.current = false; setTried((times) => times + 1); }
+        all.wake(true);
+      }).catch((error: unknown) => { asked.current = false; console.warn(error); });
+    };
     addEventListener(OUT, shuts);
     window.addEventListener("storage", told);
     window.addEventListener("hashchange", brought);
     return () => { ended(); removeEventListener(OUT, shuts); window.removeEventListener("storage", told); window.removeEventListener("hashchange", brought); };
   }, [all]);
-  return !shut ? children : part ? <part.Door open={open} wake={() => all.wake(true)} enters={() => setOut(false)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
+  return !shut ? children : part ? <part.Door key={tried} open={open} asked={asked} wake={() => all.wake(true)} enters={() => setOut(false)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
 }
 
 /** What is only done where these screens and today's meet. It is here before it is needed: a PC that went back to an Ovis of before has it no more. */

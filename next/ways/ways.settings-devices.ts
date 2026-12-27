@@ -149,6 +149,9 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
     pc.dev.signedOut = true;
     await open("/next/pane/count");
     await see(door(page));
+    await page.evaluate(() => { location.hash = "auth=another"; });
+    await see(page.getByText("Token does not match."));
+    ok(page.url().endsWith("/next/pane/count"));
     await page.evaluate((token) => { location.hash = `auth=${encodeURIComponent(token)}`; }, pc.dev.token);
     await gone(door(page));
     await see(page.locator(".pane"));

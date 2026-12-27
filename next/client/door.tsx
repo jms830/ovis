@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import * as z from "zod/mini";
 import { BTN, BTN_PRIMARY } from "./buttons.ts";
 import { door } from "./door-words.ts";
@@ -40,39 +40,43 @@ async function use(key: Key): Promise<string | null> {
 interface Failed { readonly of: "code" | "token"; readonly why: string }
 /** Of what the address brought. */
 let before: Failed | null = null;
-/** With what the address brought, before anything is asked of the PC. A device that is in by a pairing of its own spends no other code. */
-export async function enter(key: Key): Promise<void> {
+/** With what the address brought, before anything is asked of the PC; whether it is in then. A device that is in by a pairing of its own spends no other code. */
+export async function enter(key: Key): Promise<boolean> {
   if ("code" in key) {
-    if (key.code.length < 6) return;
+    if (key.code.length < 6) return false;
     const now = await access();
     // where the PC does not say who this is, the code may be meant for another device
     if (now === null) before = { of: "code", why: t.connection.lost };
-    if (now === null || now.via === "device") return;
+    if (now === null || now.via === "device") return now !== null;
     // that it is not in is known from here on, also where the line breaks before the rest
     if (!isIn(now)) remember(OUT, "1");
   }
   const why = await use(key), now = await access(), said = why ?? (now && !isIn(now) ? door.cookies : null);
   before = said !== null && !isIn(now) ? { of: "code" in key ? "code" : "token", why: said } : null;
   if (now) remember(OUT, isIn(now) ? null : "1");
+  return isIn(now);
 }
 
-/** In place of all else while the PC does not let this device in. `wake` asks the PC anew. Once it is `open` this goes by `enters`. */
-export function Door({ open, wake, enters }: { open: boolean; wake: () => void; enters: () => void }) {
+/** In place of all else while the PC does not let this device in. `wake` asks the PC anew. Once it is `open` this goes by `enters`, at once where somebody `asked` for it in this window. */
+export function Door({ open, asked, wake, enters }: { open: boolean; asked: RefObject<boolean>; wake: () => void; enters: () => void }) {
   const [now, setNow] = useState<Access | null>(null), [busy, setBusy] = useState<"code" | "token" | null>(null), [failed, setFailed] = useState(before);
-  const [code, setCode] = useState(""), codeField = useRef<HTMLInputElement>(null), tokenField = useRef<HTMLInputElement>(null), sent = useRef(false);
-  useEffect(() => { if (open && sent.current) enters(); }, [open]);
+  const [code, setCode] = useState(""), codeField = useRef<HTMLInputElement>(null), tokenField = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open && asked.current) enters(); }, [open]);
   useEffect(() => { before = null; void access().then(setNow); }, []);
 
   const send = async (kind: "code" | "token", key: Key, field: HTMLInputElement | null): Promise<void> => {
     if (busy) return;
     setBusy(kind);
     setFailed(null);
+    // from here on: the line to the PC may be there before the answers are
+    asked.current = true;
     const why = await use(key), after = why === null ? await access() : null;
     if (why === null && kind === "token" && field) field.value = "";
     if (after) setNow(after);
     setBusy(null);
     // a browser that keeps no cookie is out again at once
-    if (why === null && (after === null || isIn(after))) { sent.current = true; return wake(); }
+    if (why === null && (after === null || isIn(after))) return wake();
+    asked.current = false;
     setFailed({ of: kind, why: why ?? door.cookies });
     field?.select();
   };
@@ -101,7 +105,7 @@ export function Door({ open, wake, enters }: { open: boolean; wake: () => void; 
   const barred = isIn(now) && failed === null;
   return frame(<>
     <h1 id="door" className="text-lg font-semibold text-strong">{asksToken ? door.unlock : door.pair}</h1>
-    {barred && <><p role="status">{door.locked}</p><button type="button" className={BTN} onClick={() => { sent.current = true; wake(); }}>{t.tryAgain}</button></>}
+    {barred && <><p role="status">{door.locked}</p><button type="button" className={BTN} onClick={() => { asked.current = true; wake(); }}>{t.tryAgain}</button></>}
     {now?.reason === "tailnet_blocked" && <p role="status" className="text-notice">{door.removed}</p>}
     {now?.reason === "other_user" && <p role="status" className="text-notice">{door.someone}</p>}
     <p className="text-dim">{asksToken ? door.either : door.how}</p>
