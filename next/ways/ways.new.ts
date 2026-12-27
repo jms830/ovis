@@ -186,6 +186,14 @@ export const NEW_WAYS: Ways = {
     await name.fill("Fix it tonight");
     await name.press("Enter");
     await until(() => begun() === before + 1);
+    // so does what they choose
+    await open("/next/new?name=Chosen");
+    await see(told.filter({ hasText: "Filled in by a link." }));
+    await name.press("Enter");
+    equal(begun(), before + 1);
+    await picks(page, "Codex");
+    await name.press("Enter");
+    await until(() => begun() === before + 2);
     before = begun();
     // an agent that takes no first message: the words of the link are not dropped in silence
     pc.agents = pc.agents.map(({ id, name }) => ({ id, name }));

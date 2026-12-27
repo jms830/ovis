@@ -198,7 +198,7 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   useSyncExternalStore(subscribeSettings, settingsVersion);
   // that of the last work in this folder, until somebody chose here
   const groups = groupsNow(), [grouped, setGrouped] = useState(() => writtenIn(begun)?.group?.name), group = !groups ? null : grouped === undefined ? groupIn(pc.address, inFolder, groups.names) : groups.names.find((name) => name === grouped) ?? null;
-  const live = pc.connection === "live", choose = <T,>(before: T, pick: (value: T) => void) => (value: T): void => { pick(value); if (value !== before) setState({}); }, setFolder = choose(folder, (one: string) => { pickFolder(one); write(begun, { folder: one === usual ? undefined : one }); returns(); setPressed(false); setMeant(null); }), setPicked = choose<string | null>(agent, (agent) => { pickAgent(agent ?? ""); if (writtenIn(begun)?.agent) write(begun, { agent: undefined }); plan({ ...planned, agent: agent ?? undefined }); });
+  const live = pc.connection === "live", choose = <T,>(before: T, pick: (value: T) => void) => (value: T): void => { untouched.current = false; pick(value); if (value !== before) setState({}); }, setFolder = choose(folder, (one: string) => { pickFolder(one); write(begun, { folder: one === usual ? undefined : one }); returns(); setPressed(false); setMeant(null); }), setPicked = choose<string | null>(agent, (agent) => { pickAgent(agent ?? ""); if (writtenIn(begun)?.agent) write(begun, { agent: undefined }); plan({ ...planned, agent: agent ?? undefined }); });
   /** What an agent is started with: as in the settings, but for what was chosen here, and only what this PC knows of it. */
   const kept = startsWith(agent ?? "", pcOf(own)?.settings, pcOf(pc)?.settings), one = agents?.find(({ id }) => id === agent);
   const permits = (id: string | null, permission: string): Pick<Start, "permission"> => agents?.find((one) => one.id === id)?.permissions?.includes(permission) ? { permission } : {};
@@ -250,7 +250,7 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   const asks = git === null && workspace?.folder === undefined && !(workspace && tree), unmade = asks && naming !== null && naming.name.trim() !== "";
   /** The folder of the link does not open here. */
   const [closed, setClosed] = useState(false), pressedStart = useRef(false);
-  /** Nobody has written anything in a form that a link filled in, or that was opened by its address and not from these screens (`go`). */
+  /** Nobody has written or chosen anything in a form that a link filled in, or that was opened by its address and not from these screens (`go`). */
   const untouched = useRef(link !== null || (history.state as { from?: string } | null)?.from === undefined);
   useEffect(() => {
     if (!link?.folder || !asks || pc.connection !== "live") return;
@@ -324,12 +324,12 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   }, [about, git, at.busy]);
   const SEGMENT = "min-h-7 min-w-0 flex-auto rounded-sm px-2 py-0.5 text-sm/tight font-medium text-balance text-dim wrap-break-word hover:text-text aria-pressed:bg-tab aria-pressed:text-strong aria-pressed:shadow-thumb touch:min-h-10", SEGMENTS = "flex gap-0.5 rounded-md border border-hair bg-track p-0.5 shadow-sunk";
   const source = !workspace && (git !== null || !isFar(pc)) && <div className={SEGMENTS} role="group" aria-label={gitWords.source}>
-    {([[false, gitWords.folder], [true, gitWords.git]] as const).map(([is, label]) => <button key={label} type="button" aria-pressed={(git !== null) === is} className={SEGMENT} onClick={() => { if ((git !== null) !== is) beginsAt(is ? "" : null); }}>{label}</button>)}
+    {([[false, gitWords.folder], [true, gitWords.git]] as const).map(([is, label]) => <button key={label} type="button" aria-pressed={(git !== null) === is} className={SEGMENT} onClick={() => { if ((git !== null) !== is) { untouched.current = false; beginsAt(is ? "" : null); } }}>{label}</button>)}
   </div>;
 
   /** Whether it is a worktree, and which: all in one line. */
   const where = git === null && (from ?? tree) && !earlier && <div className={SEGMENTS} role="group" aria-label={treeWords.worktree}>
-    {([[null, workspace ? t.newTab : WORDS.newWorkspace], ["make", treeWords.make], ["open", treeWords.open]] as const).map(([how, label]) => <button key={label} type="button" aria-pressed={tree === how} className={SEGMENT} onClick={() => { if (tree === how) return; setPressed(true); setMeant(null); setState({}); setTree(how); }}>{label}</button>)}
+    {([[null, workspace ? t.newTab : WORDS.newWorkspace], ["make", treeWords.make], ["open", treeWords.open]] as const).map(([how, label]) => <button key={label} type="button" aria-pressed={tree === how} className={SEGMENT} onClick={() => { if (tree === how) return; untouched.current = false; setPressed(true); setMeant(null); setState({}); setTree(how); }}>{label}</button>)}
   </div>;
   const who = <Field label={WORDS.agent} {...one && !one.models && Object.keys(runs).length > 0 && { hint: WORDS.startsWith([runs.model, runs.effort].filter(Boolean).join(" · ")) }}>
     <AgentChoice label={WORDS.agent} plain={WORDS.onlyTerminal} waits={WORDS.lookingForAgents} agents={agents} value={agent} className={FIELD} onChange={setPicked} add={{ label: WORDS.addAgent, go: () => { pin(); askedSince = new Set(); go(`${HOME}/settings/agents`); } }} />
@@ -338,7 +338,7 @@ function Form({ place, pcs, pc, own, workspace, link, earlier, tree: wants, setT
   return (
     <form className="flex min-h-0 flex-auto flex-col" onInput={() => { untouched.current = false; }} onSubmit={(event) => {
       event.preventDefault();
-      // an Enter may have been meant for the page that the link was on: until somebody has written here, only a press on the button begins what a link has opened
+      // an Enter may have been meant for the page that the link was on: until somebody has written or chosen something here, only a press on the button begins what a link has opened
       if (untouched.current && !pressedStart.current) return;
       pressedStart.current = false;
       // one that is there is opened from its row, and not with Enter in the field of the folder
