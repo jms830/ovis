@@ -39,7 +39,7 @@ const answered = async (path: string, label: string): Promise<string> => {
   return readFileSync(path, "utf8");
 };
 const open = (browser: Browser, options: BrowserPageOptions, run: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> =>
-  withBrowserPage(browser, { ...options, timeoutMs: 15_000, checkErrors: true, url: `http://127.0.0.1:${server!.port}/next/pane/${encodeURIComponent(pane)}/terminal` }, ({ page, context }) => run(page, context));
+  withBrowserPage(browser, { ...options, timeoutMs: 15_000, checkErrors: true, url: `http://127.0.0.1:${server!.port}/pane/${encodeURIComponent(pane)}/terminal` }, ({ page, context }) => run(page, context));
 
 try {
   const created = await workspaceCreate({ cwd: root, label: "ovis-test-windows-terminal" });

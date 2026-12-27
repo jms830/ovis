@@ -79,7 +79,7 @@ try {
       if (event.target?.tagName === "TEXTAREA") (window as any).nativeImeEvents.push({ type, data: event.data, key: event.key, composing: event.isComposing, value: event.target.value });
     }, true);
   });
-  await page.goto(`http://localhost:${server.port}/next/pane/${encodeURIComponent(pane)}/terminal`);
+  await page.goto(`http://localhost:${server.port}/pane/${encodeURIComponent(pane)}/terminal`);
   const keyboardReady = async () => {
     let previous = 0, stable = 0;
     await until(async () => {

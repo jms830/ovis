@@ -380,7 +380,7 @@ async function clearAndSend(agent: AgentPane, composer: ReturnType<typeof compos
 }
 
 let origin = "";
-const chatOf = (pane: string): string => `${origin}/next/pane/${encodeURIComponent(pane)}`;
+const chatOf = (pane: string): string => `${origin}/pane/${encodeURIComponent(pane)}`;
 async function showPane(page: Page, pane: string): Promise<void> {
   await page.goto(chatOf(pane));
   await composerOf(page).box.waitFor();
