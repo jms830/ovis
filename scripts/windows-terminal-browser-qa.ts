@@ -20,6 +20,7 @@ const { createServer } = await import("../apps/host/index.ts");
 const { workspaceCreate, workspaceClose, paneSendText, paneSendKeys, paneRead } = await import("../apps/host/herdr/client.ts");
 const root = mkdtempSync(join(tmpdir(), "herdr-windows-terminal-"));
 let workspace: string | undefined;
+let pane = "";
 let server: ReturnType<typeof createServer> | undefined;
 
 const PROMPT = "P".repeat(100), LAST = "WIN-HISTORY-120";
@@ -33,23 +34,24 @@ const intoFile = (value: string): { path: string; command: string } => {
   return { path, command: `[IO.File]::WriteAllText('${path.replaceAll("'", "''")}', ${value})` };
 };
 const answered = async (path: string, label: string): Promise<string> => {
-  await waitUntil(() => existsSync(path) && readFileSync(path, "utf8") !== "", label);
+  await waitUntil(() => existsSync(path) && readFileSync(path, "utf8") !== "", label)
+    .catch(async (error: unknown) => { throw new Error(`${String(error)}; the terminal shows ${JSON.stringify((await paneRead({ paneId: pane, source: "visible", format: "text" })).text.slice(-900))}`); });
   return readFileSync(path, "utf8");
 };
-const open = (browser: Browser, pane: string, options: BrowserPageOptions, run: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> =>
+const open = (browser: Browser, options: BrowserPageOptions, run: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> =>
   withBrowserPage(browser, { ...options, timeoutMs: 15_000, checkErrors: true, url: `http://127.0.0.1:${server!.port}/next/pane/${encodeURIComponent(pane)}/terminal` }, ({ page, context }) => run(page, context));
 
 try {
   const created = await workspaceCreate({ cwd: root, label: "ovis-test-windows-terminal" });
   workspace = created.workspace.workspace_id;
-  const pane = created.root_pane.pane_id;
+  pane = created.root_pane.pane_id;
   server = createServer({ distDir: client, port: 0, hostname: "127.0.0.1", token: "", stateDir: join(root, "state") });
   await paneSendText(pane, 'function prompt { ("P" * 100) + "> " }; 1..120 | ForEach-Object { Write-Output ("WIN-HISTORY-{0:D3}" -f $_) }');
   await paneSendKeys(pane, ["Enter"]);
   await waitUntil(async () => (await paneRead({ paneId: pane, source: "visible", format: "text" })).text.includes(LAST), "PowerShell output");
 
   await withBrowser(undefined, async (browser) => {
-    await open(browser, pane, { viewport: { width: 1440, height: 900 } }, async (page) => {
+    await open(browser, { viewport: { width: 1440, height: 900 } }, async (page) => {
       const canvas = page.locator("section.terminal .pane-canvas").first(), newest = page.getByRole("button", { name: "To the newest" });
       await shows(page, LAST, "the PC page draws the output");
       await canvas.hover();
@@ -79,7 +81,7 @@ try {
       console.log(`PASS the console follows the window (${wide} and ${narrow} columns)`);
     });
 
-    await open(browser, pane, { phone: true }, async (page, context) => {
+    await open(browser, { phone: true }, async (page, context) => {
       const canvas = page.locator("section.terminal .pane-canvas").first(), cdp = await context.newCDPSession(page);
       await shows(page, `${PROMPT}> `, "a phone draws all of a prompt that is wider than it");
       const { x, y, width, height } = (await canvas.boundingBox())!, at = { x: x + width / 2, y: y + height / 3 };
