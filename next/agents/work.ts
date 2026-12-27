@@ -30,6 +30,9 @@ export class Work {
   #waiting = 0;
   /** The helpers it made, also those that ended long ago. */
   readonly made = new Set<string>();
+  /** Latest foreground report, and the person's last message even if it has scrolled out of the chat page. */
+  activity?: Extract<Told, { type: "activity" }> & { prompt: number | null };
+  #prompt: number | null = null;
   #plan = new Map<string, Step>();
   #turn = 0;
   #wakes: number | undefined;
@@ -48,6 +51,16 @@ export class Work {
   constructor(private begins: boolean, private readonly steers: boolean) { this.#over = begins; }
 
   take(item: Told): void {
+    if (item.type === "user" && !item.during) this.#prompt = item.at;
+    if (item.type === "activity") {
+      const previous = this.activity;
+      // A lifecycle snapshot supplies a fresh count. Individual tool and model steps do not.
+      const count = item.count ?? previous?.count;
+      const wake = item.wake || (previous?.wake && previous.prompt === this.#prompt);
+      const failed = item.failed || (!item.working && previous?.failed && previous.prompt === this.#prompt);
+      this.activity = { ...item, prompt: this.#prompt, ...count !== undefined && { count }, ...wake && { wake }, ...failed && { failed } };
+      return;
+    }
     if (item.type === "over") this.#rests = true; else if (item.type === "asked" || item.type === "call" || item.type === "text" || item.type === "thinking" || beginsTurn(item)) this.#rests = false;
     if (item.type === "call" || item.type === "over" || item.type === "user" || (item.type === "ended" && item.background === null)) this.#waits = null;
     if (item.type === "call") {
