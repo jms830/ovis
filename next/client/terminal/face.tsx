@@ -82,7 +82,7 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, ends
   watch.current = pc.watch;
   const [box, setBox] = useState<TerminalBox | null>(null), [finding, find] = useState(0), [round, anew] = useState(0);
   // herdr 1 finds it for all who look, and does nothing for who may only look
-  const [{ broken, ready, above }, { types, state }] = useBox(box), finds = keeps || types, atNewest = ready && !above && state === "live";
+  const [{ broken, ready, above }, { types, state }] = useBox(box), finds = keeps || types, atNewest = ready && !above && (state === "live" || state === "exited" || state === "ended");
   useEffect(() => {
     if (!ends || !atNewest) return;
     ends(() => true);

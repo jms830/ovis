@@ -132,10 +132,10 @@ export const ChatBox = memo(function ChatBox({ ref, reader, pc, pane, sent, card
     wasAtEnd.current = { key, atEnd };
     if (moved) reader.keep();
   }, [reader, key, atEnd]);
-  // not where it could not be read, nor while something of it is still on its way
+  // not where it could not be read, nor while something of it is still on its way or being written. Where nobody knows whether more comes, it is all there is
   useEffect(() => {
     if (!ends || !view) return;
-    ends(() => atEnd && !returns() && reader.heard() && !reader.failed() && reader.owed() === null);
+    ends(() => atEnd && !returns() && reader.heard() && !reader.failed() && reader.owed() === null && (!view.writing || !!view.unsure));
     return () => ends(null);
   }, [ends, reader, view, atEnd, returns, failed, heard, reads]);
   useLayoutEffect(() => { settled.current = settle; }, [settle]);
