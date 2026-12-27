@@ -36,7 +36,7 @@ it("finds the pictures that today's screens put among the words", () => {
   expect(attachedIn("Is it red?\nImage 1: /srv/kept/0a1b2c3d-a.png").files).toEqual([]);
   expect(attached(`Is @${one} like [Image #1]?\nImage 1: ${last}`, () => true)).toMatchObject({ words: "Is [Image #2] like [Image #1]?", files: [one, last], numbers: new Map([[last, 1], [one, 2]]) });
   // a label that no picture has is somebody's words, and stays theirs
-  expect(attachedIn(`Is [Image #1] like @${one}?`).words).toBe("Is [Image #1] like [Image #2]?");
+  expect(attachedIn(`Is [Image #1] like @${one} ?`).words).toBe("Is [Image #1] like [Image #2] ?");
   expect(attachedIn(`[Image #1] [Image #99]\nImage 1: ${last}`).words).toBe("[Image #1] [Image #99]");
   expect(attachedIn(`[Image #1]\nImage 1: ${last}`)).toEqual({ words: "", files: [last] });
   expect([one, two, three].map(sentAs)).toEqual(["paste.png", "till_two.jpg", "paste.webp"]);
