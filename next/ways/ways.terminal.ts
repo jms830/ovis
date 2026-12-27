@@ -537,7 +537,7 @@ export const TERMINAL_WAYS: Ways = {
 
   "a phone puts the input wait below an upper cursor and above a lower prompt": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
-    terminal.print("$ ");
+    terminal.print("\x1b[?25l$ ");
     await open(TERMINAL);
     await shows(page, "$");
     await tap(canvas(page));
