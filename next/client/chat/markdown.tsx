@@ -1,6 +1,6 @@
 import { ChartColumn, CircleDot, CornerLeftUp, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Info, Lightbulb, type LucideIcon, MessageSquareWarning, OctagonAlert, TriangleAlert } from "lucide-react";
 import type { Token, Tokens, TokensList } from "marked";
-import { createContext, Fragment, type KeyboardEvent, memo, type ReactNode, useContext, useId } from "react";
+import { createContext, Fragment, type KeyboardEvent, memo, type ReactNode, type RefObject, useContext, useId, useLayoutEffect, useRef } from "react";
 import { addressIn } from "../address.ts";
 import { later } from "../later.ts";
 import { placed, withoutPart } from "../box/files.ts";
@@ -137,21 +137,41 @@ function goTo(place: HTMLElement | null): void {
   place?.scrollIntoView({ block: "nearest" });
   place?.focus({ preventScroll: true });
 }
+/** Where somebody wants to go in a long text of which that part is not drawn yet, until it is, or they do something else. `from`: the number they pressed. */
+let wanted: { place: string; from?: HTMLElement } | null = null;
+for (const kind of ["wheel", "pointerdown", "keydown"]) addEventListener(kind, () => { wanted = null; }, { capture: true, passive: true });
+/** The name of the place where the first number of a note stands. */
+const numberOf = (place: string): string => `${place} number`;
+/** For what stands at `place`, which may be the one that is wanted. */
+function useWanted<T extends HTMLElement>(place: string | null): RefObject<T | null> {
+  const here = useRef<T>(null);
+  useLayoutEffect(() => {
+    if (place === null || wanted?.place !== place || !here.current) return;
+    if (wanted.from) left.set(here.current, wanted.from);
+    wanted = null;
+    goTo(here.current);
+  }, [place]);
+  return here;
+}
 /** What leads to another place in the same text. It has no address, which would be one of this page: the browser and the menus of links have nothing to open or to copy there. */
 const leads = (act: (from: HTMLElement) => void) => ({ tabIndex: 0, onClick: ({ currentTarget }: { currentTarget: HTMLElement }) => act(currentTarget), onKeyDown: (event: KeyboardEvent<HTMLElement>) => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; event.preventDefault(); act(event.currentTarget); } });
 /** A number that leads to its note, once that has come. What is copied is what was written. */
 function NoteRef({ id, raw }: { id: string; raw: string }) {
-  const { base, numbers } = useContext(Notes), found = numbers.get(id);
+  const { base, numbers } = useContext(Notes), found = numbers.get(id), place = `${base}${found?.n}`, here = useWanted<HTMLAnchorElement>(found?.isThere ? numberOf(place) : null);
   if (useContext(Within) || !found) return raw;
-  const { n, isThere } = found, place = `${base}${n}`;
-  return <a className="footnote-ref" data-name={n} {...isThere && { role: "doc-noteref", "aria-label": t.footnote(n), "data-note": place, ...leads((from) => { const note = document.getElementById(place); if (note) left.set(note, from); goTo(note); }) }}><span className="whole">{raw}</span></a>;
+  const { n, isThere } = found;
+  return <a ref={here} className="footnote-ref" data-name={n} {...isThere && { role: "doc-noteref", "aria-label": t.footnote(n), "data-note": place, ...leads((from) => { const note = document.getElementById(place); if (!note) { wanted = { place, from }; return; } left.set(note, from); goTo(note); }) }}><span className="whole">{raw}</span></a>;
 }
 /** The note, where it was written. One that nothing names stands as it is. */
 function Note({ token: { id, head, tokens = [] } }: { token: Tokens.Generic }) {
-  const { base, numbers } = useContext(Notes), n = numbers.get(id as string)?.n, place = `${base}${n}`, [first, ...rest] = tokens, isText = first?.type === "paragraph";
+  const { base, numbers } = useContext(Notes), n = numbers.get(id as string)?.n, place = `${base}${n}`, [first, ...rest] = tokens, isText = first?.type === "paragraph", here = useWanted<HTMLDivElement>(n === undefined ? null : place);
   const mark = n === undefined ? head as string : <span className="footnote-n" data-name={`${n}.`}><span className="whole">{head}</span></span>;
-  const back = n !== undefined && <> <a role="doc-backlink" className="footnote-back" aria-label={t.toFootnote(n)} {...leads((back) => { const from = left.get(back.closest<HTMLElement>(".footnote")!); goTo(from?.isConnected ? from : document.querySelector<HTMLElement>(`[data-note="${CSS.escape(place)}"]`)); })}><CornerLeftUp aria-hidden /></a></>;
-  return <div className="footnote" {...n !== undefined && { id: place, tabIndex: -1 }}><p>{mark}{isText && inline(first.tokens, first["text"])}{back}</p>{blocks(isText ? rest : tokens)}</div>;
+  const back = n !== undefined && <> <a role="doc-backlink" className="footnote-back" aria-label={t.toFootnote(n)} {...leads((back) => {
+    // the text may be another one by now, and the number they came from one that stands there still of the one before
+    const from = left.get(back.closest<HTMLElement>(".footnote")!), number = from?.isConnected && from.dataset["note"] === place ? from : document.querySelector<HTMLElement>(`[data-note="${CSS.escape(place)}"]`);
+    if (number) goTo(number); else wanted = { place: numberOf(place) };
+  })}><CornerLeftUp aria-hidden /></a></>;
+  return <div ref={here} className="footnote" {...n !== undefined && { id: place, tabIndex: -1 }}><p>{mark}{isText && inline(first.tokens, first["text"])}{back}</p>{blocks(isText ? rest : tokens)}</div>;
 }
 
 /** A page that an agent made to be looked at; a press opens it. */

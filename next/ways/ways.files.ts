@@ -82,6 +82,33 @@ export const FILE_WAYS: Ways = {
     ok(anew.length > 10 && Math.max(...anew) <= 60, `so many came at once: ${anew.join()}`);
     ok(await page.evaluate("window.least") as number >= 690);
   } },
+  "a footnote of a long file leads to its other end also before that is drawn, and never into the text that stood there before": { async walk({ page, pc, open }) {
+    // pressed in the turn in which it comes, when the other end cannot be there yet
+    await page.addInitScript(`{ window.press = null; window.early = []; new MutationObserver(() => {
+      const one = window.press && document.querySelector(window.press.what);
+      if (!one) return;
+      window.early.push(document.querySelector(window.press.lacks) === null);
+      window.press = null;
+      one.click();
+    }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true }); window.press = { what: ".footnote-ref[data-note]", lacks: ".footnote" }; }`);
+    const at = (what: string): Promise<boolean> => page.evaluate(`(() => { const one = document.activeElement, { top, bottom } = one.getBoundingClientRect(); return one.matches(${JSON.stringify(what)}) && !one.closest("[data-was]") && top >= 0 && bottom <= innerHeight; })()`);
+    pc.files.set(`${SHOP}/long.md`, `It grew.[^1]\n\n${parts(300)}[^1]: From the office`);
+    await open("/next/pane/pay/file/long.md");
+    await until(() => at(".footnote"));
+    await page.getByLabel("Back to footnote 1 in the text").press("Enter");
+    await until(() => at(".footnote-ref"));
+    // the note stands first here, and its number last: whoever goes back while the text is replaced comes to the new one
+    pc.files.set(`${SHOP}/note.md`, `[^1]: The old office\n\n${parts(300)}It grew.[^1]`);
+    await open("/next/pane/pay/file/note.md");
+    await page.getByLabel("Footnote 1", { exact: true }).press("Enter");
+    await until(() => at(".footnote"));
+    await page.evaluate("window.early = []; window.gone = []; document.addEventListener('focusin', ({ target }) => { window.gone.push(target.closest('[data-was]') !== null); }); new MutationObserver(() => { if (window.press === null && window.early.length === 0 && document.querySelector('.footnote')?.textContent.includes('new office')) window.press = { what: '.footnote-back', lacks: '.some:not([data-was]) .footnote-ref' }; }).observe(document.querySelector('article'), { childList: true, subtree: true, characterData: true }); undefined");
+    pc.files.set(`${SHOP}/note.md`, `[^1]: The new office\n\n${parts(300).replaceAll("## Part", "## Step")}It grew again.[^1]`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await see(page.getByText("It grew again."));
+    await until(() => at(".footnote-ref"));
+    deepEqual(await page.evaluate("[window.early, window.gone.includes(true)]"), [[true], false]);
+  } },
   "a Markdown file that takes too long to read shows its source, and the page goes on": { async walk({ page, pc, open }) {
     // the reader needs half a minute for the first, and the second is one paragraph
     pc.files.set(`${SHOP}/sums.md`, "$$ a\n".repeat(20_000));

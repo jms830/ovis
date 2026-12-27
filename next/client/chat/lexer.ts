@@ -46,13 +46,16 @@ const MOST_CELL = 10_000;
 
 /** Reads all of a text. Where an address ends may hang on the notes, which stand behind it: then it is read twice. While it `grows` they may still come. */
 export function tokensOf(text: string, grows = false): TokensList {
-  isNote = (id) => grows && mayBeNote(id);
-  const tokens = reader.lexer(text), there = new Set<string>();
-  if (!ADDRESS_WITH.test(text)) return tokens;
-  void reader.walkTokens(tokens, (token: Token) => { if (token.type === "note") there.add(token["id"]); });
-  if (there.size === 0) return tokens;
-  isNote = (id) => there.has(id) || (grows && mayBeNote(id));
-  return reader.lexer(text);
+  try {
+    isNote = (id) => grows && mayBeNote(id);
+    const tokens = reader.lexer(text), there = new Set<string>();
+    if (!ADDRESS_WITH.test(text)) return tokens;
+    void reader.walkTokens(tokens, (token: Token) => { if (token.type === "note") there.add(token["id"]); });
+    if (there.size === 0) return tokens;
+    isNote = (id) => there.has(id) || (grows && mayBeNote(id));
+    return reader.lexer(text);
+    // a few words that are read by themselves next have none of these
+  } finally { isNote = () => false; }
 }
 
 export const isHtml = ({ type }: Token): boolean => type === "html";
