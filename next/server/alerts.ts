@@ -92,7 +92,7 @@ class Caller {
     else this.#working.delete(id);
     // while the screen is read the question may be missing for a moment: the pane says that it still waits, and not for a page alone
     if (status === "blocked" && !question && before?.question && !onlyForPage(pane)) return;
-    const ended = status === "done" ? pane.failed ? "failed" : "finished" : null;
+    const ended = status === "done" ? pane.failed ? "failed" : pane.continued ? null : "finished" : null;
     const kind = question || handed ? "question" : ended, mark = question ? markOf(question) : handed ? `page ${handed.at}` : ended;
     if (before && before.mark === mark && (kind === "question" || (pane.since ?? 0) - (before.pane.since ?? 0) < MENDED_MS)) {
       // who wants to hear of it again hears of what comes from now on
@@ -206,7 +206,8 @@ export class Alerts {
       // between two tries it may have been answered, muted, or no more wished for
       const alertFor = ({ wishes, language, answers, pages }: Listener): Alert | null => caller.calls.get(call.pane.id) === call && !call.pane.quiet && wants(wishes) ? alertOf(of, call, { language, answers: answers && !caller.watch, pages: pages === true }, since) : null;
       for (const device of devices) {
-        const due = call.due - (call.kind === "finished" && device.wishes.finished === "always" ? LONG_MS - SHORT_MS : 0);
+        // A watch can wake the agent before the usual delay elapses. Tell the original finish on this tick.
+        const due = call.kind !== "finished" ? call.due : call.due - (call.pane.backgroundCount ? LONG_MS : device.wishes.finished === "always" ? LONG_MS - SHORT_MS : 0);
         // what was over before it subscribed is no news to it
         const { endpoint, since: joined } = device, asks = call.kind === "question";
         if (call.to.includes(endpoint) || call.passed.includes(endpoint) || !wants(device.wishes) || now < due || (!asks && due < joined)) continue;

@@ -17,7 +17,7 @@ const SILENT_MS = 4_000;
 
 const placeOf = ({ address, pane }: Item): string => `${address}|${pane.id}`;
 /** What a pane came to rest on. Its `since` is no part of that: the PC may mend it later. */
-const restOf = ({ status, failed }: Pane): "failed" | "done" | null => failed ? "failed" : status === "done" ? "done" : null;
+const restOf = ({ status, failed, continued }: Pane): "failed" | "done" | null => failed ? "failed" : status === "done" && !continued ? "done" : null;
 
 /** What was known of a pane before: since when it works, over the questions asked meanwhile, or worked until its rest, null where nobody saw it begin; and what of its rest is told: `failed` leaves nothing to tell, after `done` an error is still news. */
 interface Known { busy: boolean; working: number | null; told: ReturnType<typeof restOf>; /** The same for what a screen reader said of it. */ said: ReturnType<typeof restOf> }

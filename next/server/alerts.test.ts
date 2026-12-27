@@ -447,3 +447,18 @@ it("keeps the devices it can read where one has a wish of a newer version", asyn
   expect(push.subscribe({ ...device, endpoint: "https://push.example/other" }, null)).toBe("taken");
   expect((await file()).map(({ endpoint }) => endpoint)).toEqual([device.endpoint, "https://push.example/other"]);
 });
+
+it("calls once when a turn leaves a watch, and still calls for a failure on a wake", async () => {
+  const ovis = await start(pane("working")), phone = await subscribe(ovis, "phone", { wishes: { questions: true, finished: "always", failed: true, workers: true } });
+  put(pane("done", { backgroundCount: 2 }));
+  await pass(1);
+  expect(phone).toHaveLength(1);
+  put(pane("working"));
+  put(pane("done", { continued: true, backgroundCount: 1 }));
+  await pass(70);
+  expect(phone).toHaveLength(1);
+  put(pane("working"));
+  put(pane("done", { continued: true, failed: true }));
+  await pass(12);
+  expect(phone).toHaveLength(2);
+});
