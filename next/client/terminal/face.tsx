@@ -83,14 +83,16 @@ export function TerminalFace({ pcs, pc, pane, outbox, drafts, front, offer, term
   const [box, setBox] = useState<TerminalBox | null>(null), [finding, find] = useState(0), [round, anew] = useState(0);
   // herdr 1 finds it for all who look, and does nothing for who may only look
   const [{ broken, ready }, line] = useBox(box), { types } = line, finds = keeps || types;
-  const status = line.unsure !== null ? t.checkInput : line.held !== null ? t.inputHeld
-    : line.confirming ? t.confirmInput : line.state === "live" ? (!ready || !line.caught ? t.connection.connecting : "")
-    : line.state === "lost" ? t.comesBack : line.state === "opening" ? t.opensTerminal : t[line.state];
+  const input = line.unsure !== null ? t.checkInput : line.held !== null ? t.inputHeld : line.confirming ? t.confirmInput : "";
+  const opening = line.state === "opening" || line.state === "live" && (!ready || !line.caught);
+  const status = broken ? t.notDrawn : input || (line.state === "lost" ? t.comesBack
+    : line.state === "opening" || line.state === "live" ? "" : t[line.state]);
   useLayoutEffect(() => {
     if (!front || !terminalStatus) return;
+    const later = !status && opening ? setTimeout(() => terminalStatus(t.opensTerminal), SAY_MS) : undefined;
     terminalStatus(status);
-    return () => terminalStatus("");
-  }, [front, terminalStatus, status]);
+    return () => { clearTimeout(later); terminalStatus(""); };
+  }, [front, terminalStatus, status, opening]);
   useKey("find", box && offer && finds ? () => find((asked) => asked + 1) : undefined);
   useKey("up", box && front ? () => box.turnPage(-1) : undefined);
   useKey("down", box && front ? () => box.turnPage(1) : undefined);
@@ -206,6 +208,7 @@ const SAY_MS = 1_500, DIM_MS = 4_000;
 /** What stands between a person and the terminal, over its first lines, one under another: nothing here moves it. */
 function Notices({ children, ...given }: Parameters<typeof said>[0] & { children: ReactNode }) {
   const [, tick] = useState(0), { line: { state, since }, shown: { ready, grid } } = given;
+  const input = state === "live" && (given.line.confirming || given.line.held !== null || given.line.unsure !== null);
   const away = state === "opening" || state === "lost", waits = away || (state === "live" && !ready);
   useEffect(() => {
     if (!waits) return;
@@ -214,7 +217,7 @@ function Notices({ children, ...given }: Parameters<typeof said>[0] & { children
   }, [waits]);
   return <>
     {waits && grid && Date.now() - since > DIM_MS && <div className="pointer-events-none absolute inset-0 bg-bg opacity-50" />}
-    <div className="pointer-events-none absolute inset-x-2 top-2 z-10 mx-auto flex max-w-140 flex-col gap-1.5 group-data-finding/canvas:top-14">{said(given)}{children}</div>
+    <div className={`pointer-events-none absolute inset-x-2 ${input ? "bottom-2 wide:bottom-auto wide:top-2 wide:group-data-finding/canvas:top-14" : "top-2 group-data-finding/canvas:top-14"} z-10 mx-auto flex max-w-140 flex-col gap-1.5`}>{said(given)}{children}</div>
   </>;
 }
 

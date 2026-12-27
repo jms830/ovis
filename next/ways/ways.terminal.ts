@@ -535,10 +535,36 @@ export const TERMINAL_WAYS: Ways = {
     equal(await page.evaluate(() => (window as unknown as { went?: string }).went), address);
   } },
 
-  "a terminal waits for the PC to confirm input even with a live list": { size: { width: 1200, height: 800 }, async walk({ page, pc, open }) {
+  "a phone waiting for the PC to confirm input leaves the first prompt visible": { async walk({ page, pc, open }) {
     const terminal = pc.terminal("pay");
     terminal.print("$ ");
     await open(TERMINAL);
+    await shows(page, "$");
+    await tap(canvas(page));
+    terminal.quiet = true;
+    await page.keyboard.type("once");
+    const note = page.getByText("Waiting for the PC to confirm input…", { exact: true });
+    await see(note);
+    const bounds = await note.boundingBox(), [, y] = await wordAt(page, "$");
+    ok(bounds && bounds.y > y);
+    equal(terminal.typed, "once");
+  } },
+
+  "a terminal waits for the PC to confirm input even with a live list": { size: { width: 1200, height: 800 }, async walk({ page, pc, open }) {
+    const terminal = pc.terminal("pay");
+    const start = new Date("2026-12-28T00:00:00Z");
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+    terminal.print("$ ");
+    terminal.late = true;
+    await open(TERMINAL);
+    await until(async () => { await page.clock.runFor(20); return terminal.opened > 0; });
+    const footStatus = page.locator("footer");
+    await see(footStatus.getByText("Connected", { exact: true }));
+    await page.clock.runFor(1_600);
+    await see(footStatus.getByText("Opening the terminal…", { exact: true }));
+    terminal.redraw();
+    await page.clock.resume();
     await shows(page, "$");
     await canvas(page).click();
     terminal.quiet = true;
@@ -551,6 +577,13 @@ export const TERMINAL_WAYS: Ways = {
     await gone(foot);
     await see(page.locator("footer").getByText("Connected", { exact: true }));
     equal(terminal.typed, "once!");
+    terminal.quiet = true;
+    await page.keyboard.type("x");
+    await see(foot);
+    terminal.end();
+    await see(footStatus.getByText("The program in this terminal has ended.", { exact: true }));
+    await gone(page.getByText("Waiting for the PC to confirm input…", { exact: true }).first());
+    equal(terminal.typed, "once!x");
   } },
 
   "what is typed while the connection is cut arrives once": { async walk({ page, pc, open }) {
