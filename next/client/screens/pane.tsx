@@ -90,8 +90,8 @@ export function PaneScreen(props: ScreenProps) {
   const narrow = useNarrow(), roomy = useRoomy(), load = useLoad(!narrow && settings.pcLoad), updates = useUpdates(!narrow && pcs.some((one) => one.connection === "live" && !one.watch)), why = useAway(), alerts = useAlerts(), seen = useSyncExternalStore(read.subscribe, read.panes);
   const gone = useSyncExternalStore(drafts.subscribe, () => drafts.left(address)), left = useLeft(gone !== false);
   const [byFace, offer] = useState<readonly Choice[]>([]);
-  // by hand also where its end is not in sight
-  const offered = pane?.status === "done" && !isRead(seen, `${address}|${pane.id}`, pane) ? [{ id: "read", icon: CheckCheck, label: t.markRead, act: () => read.add(`${address}|${pane.id}`, pane) }, ...byFace] : byFace;
+  // by hand also where its end is not in sight. From a device that may only watch no other one would hear of it
+  const offered = pane?.status === "done" && !pc?.watch && !isRead(seen, `${address}|${pane.id}`, pane) ? [{ id: "read", icon: CheckCheck, label: t.markRead, act: () => read.add(`${address}|${pane.id}`, pane) }, ...byFace] : byFace;
   useAwake(settings.staysLit && pane !== undefined && !covered);
 
   // read is what somebody comes to, or touches the page at, once its end is in sight: one that merely stands open says nothing of a person, and the alert is still to come

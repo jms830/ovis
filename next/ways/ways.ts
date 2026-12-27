@@ -8066,6 +8066,14 @@ export const WAYS: Ways = {
     await more.tap();
     await see(page.getByText("Copy link", { exact: true }));
     equal(await mark.count(), 0);
+    // nor has a device that may only watch, which tells no other one of it
+    pc.watch = true;
+    pc.change("export", { status: "done", since: Date.now() });
+    await open("/next/pane/export");
+    await see(page.getByText("The conversation could not be read."));
+    await more.tap();
+    await see(page.getByText("Copy link", { exact: true }));
+    equal(await mark.count(), 0);
   } },
 
   "what has finished counts as read once its chat could be read and the end of the answer was in sight, over the chat and the terminal": { size: { width: 1280, height: 800 }, async walk({ page, pc, open }) {
