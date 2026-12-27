@@ -1856,6 +1856,8 @@ export const WAYS: Ways = {
     pc.off = false;
     // what the PC says next is here: the connection is back
     await until(async () => { pc.change("pay", { title: "It is back" }); return await page.getByText("It is back").count() > 0; });
+    // nor a moment later, with nothing that would tell of it
+    await Bun.sleep(1_000);
     equal(await box(page).inputValue(), "before and meanwhile");
     deepEqual(pc.typed, []);
     // other words than those, or nobody could tell who sent them

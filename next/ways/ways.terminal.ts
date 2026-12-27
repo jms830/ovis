@@ -2822,7 +2822,7 @@ export const TERMINAL_WAYS: Ways = {
     await page.keyboard.press("ArrowLeft");
     await until(() => typed() === "\x1bOD");
     await page.mouse.click(...await wordAt(page, "here"));
-    await until(() => /^\p{Cc}OD\p{Cc}\[<0;\d+;\d+M\p{Cc}\[<0;\d+;\d+m$/u.test(typed()));
+    await until(() => /^ESC OD ESC \[<0;\d+;\d+M ESC \[<0;\d+;\d+m$/u.test(typed().replaceAll("\x1b", " ESC ").trim()));
     terminal.typed = "";
     const link = await wordAt(page, "example.com");
     await page.mouse.move(...link);
