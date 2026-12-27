@@ -3033,6 +3033,15 @@ export const TERMINAL_WAYS: Ways = {
     await until(async () => await page.evaluate("globalThis.byKey !== undefined"));
     match(await page.evaluate<string>("byKey"), /^deploy the har/);
     ok(!terminal.typed.includes("\x03"));
+    // and until the menu of the browser has, which presses no key: the next Ctrl+C is the program's
+    await until(async () => await marks.count() === 0);
+    await page.mouse.dblclick(end, y);
+    await until(async () => await marks.count() > 0);
+    await page.locator("textarea.xterm-helper-textarea").evaluate((field) => { field.dispatchEvent(new ClipboardEvent("copy", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); });
+    await until(async () => await marks.count() === 0);
+    await page.keyboard.press("Control+C");
+    await until(() => terminal.typed.includes("\x03"));
+    deepEqual(await taken(), []);
     // chosen anew in herdr it counts at once
     pc.put({ ...desk, only_marks: undefined });
     // the page has heard of it once it has of what came after

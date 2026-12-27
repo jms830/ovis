@@ -322,6 +322,8 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
     if (reads) Object.defineProperty(event, mac ? "altKey" : "shiftKey", { value: true });
   }, { capture: true });
   // a program that hears of each move, as herdr 1 does, takes the mark away with the first
+  // what the browser's own menu has copied is done with, and the next Ctrl+C is the program's; not in the midst of a mark
+  on(host, "copy", () => { if (!options.copiesMarks() && !pressed) setTimeout(() => term.clearSelection()); });
   on(host, "mousemove", (event) => { if (event.buttons === 0 && !options.copiesMarks() && text.hasSelection() && holds(event)) event.stopPropagation(); }, { capture: true });
   on(window, "blur", () => { pressed = null; });
   on(window, "mouseup", (event) => {
