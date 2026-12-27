@@ -40,6 +40,22 @@ it("reads a long record page by page, no call apart from its answer", async () =
   expect(words(pages.flat())).toEqual([...Array.from({ length: 300 }, (_, at) => `${at} true`), "Which one?"]);
 });
 
+it("shares a whole read and drops it when the transcript is replaced", async () => {
+  const file = record(line(said("first"))), handle = await open(file);
+  const files = Object.getPrototypeOf(handle) as { read: (...args: any[]) => Promise<unknown> };
+  const spy = spyOn(files, "read");
+  try {
+    expect((await Promise.all([records.read(file), records.read(file)])).map((page) => words(page!.entries))).toEqual([["first"], ["first"]]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    writeFileSync(file, line(said("second")));
+    expect(words((await records.read(file))!.entries)).toEqual(["second"]);
+    expect(spy.mock.calls.length).toBeGreaterThan(1);
+  } finally {
+    spy.mockRestore();
+    await handle.close();
+  }
+});
+
 it("follows a record that grows, and tells a call again once it is answered", async () => {
   const file = record(line(said("go")), line(call("build")));
   const first = (await records.read(file))!;
