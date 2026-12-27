@@ -52,7 +52,9 @@ export class Work {
   goal: Goal | undefined;
   /** For how long it was at the turns that are over, and from when to when at the last one. */
   #worked = 0;
-  #at: { from: number; to: number; asks?: boolean; /** The call that asks. */ call?: string | undefined } | null = null;
+  #at: { from: number; to: number; asks?: boolean } | null = null;
+  /** The calls that ask a person, and have no answer yet: others called beside one are told after it. */
+  readonly #questions = new Set<string>();
   /** All that was ever said is told. */
   readonly whole: boolean;
 
@@ -98,14 +100,14 @@ export class Work {
   /** A turn lasts from what began it to the last that was said or done in it: nobody works between two of them, nor while a person is asked. */
   #clock(item: Told): void {
     const begins = beginsTurn(item) && (!this.steers || this.#over);
-    const rests = (): void => { this.#worked = this.worked; this.#at = null; };
+    const rests = (): void => { this.#worked = this.worked; this.#at = null; }, asks = item.type === "call" && ASKS.test(item.name);
     if (item.type === "over" && item.at && this.#at && !this.#at.asks) this.#at.to = Math.max(this.#at.to, item.at);
-    if (begins || item.type === "over") rests();
-    if (item.type === "answer" && item.at && this.#at?.asks && this.#at.call === item.call) { rests(); this.#at = { from: item.at, to: item.at }; }
+    if (begins || item.type === "over") { rests(); this.#questions.clear(); }
+    if (asks) this.#questions.add(item.call);
+    if (item.type === "answer" && this.#questions.delete(item.call) && item.at && this.#at) { rests(); this.#at = { from: item.at, to: item.at }; }
     if ((item.type !== "user" && item.type !== "text" && item.type !== "thinking" && item.type !== "call") || item.at === null) return;
     if (this.#at?.asks && item.at > this.#at.to) rests();
-    const asks = item.type === "call" && ASKS.test(item.name), still = this.#at?.asks === true && this.#at.to === item.at;
-    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: asks || (item.type === "text" && item.asks === true) || still, call: asks ? item.call : still ? this.#at?.call : undefined };
+    this.#at = { from: this.#at?.from ?? item.at, to: Math.max(this.#at?.to ?? 0, item.at), asks: asks || (item.type === "text" && item.asks === true) || (this.#at?.asks === true && this.#at.to === item.at) };
   }
   get worked(): number { return this.#worked + (this.#at ? this.#at.to - this.#at.from : 0); }
 

@@ -290,4 +290,8 @@ it("tells what Claude wrote for whoever comes back, without how that is turned o
   const told = join(folder, `${crypto.randomUUID()}.jsonl`);
   writeFileSync(told, [asks(0), asked, line({ type: "user", timestamp: at(20), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "q", content: "Red" }] } }), answers(80)].map((value) => `${JSON.stringify(value)}\n`).join(""));
   expect((await records.work!(told, true)).worked).toBeWithin(69_000, 72_000);
+  // also where what was called beside it is written down a moment later
+  const beside = join(folder, `${crypto.randomUUID()}.jsonl`), calls = (seconds: number, id: string, name: string): Json => line({ type: "assistant", timestamp: at(seconds), message: { content: [{ type: "tool_use", id, name, input: {} }] } });
+  writeFileSync(beside, [asks(0), calls(10, "q", "AskUserQuestion"), calls(11, "r", "Read"), line({ type: "user", timestamp: at(3_600), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "q", content: "Red" }] } }), answers(3_660)].map((value) => `${JSON.stringify(value)}\n`).join(""));
+  expect((await records.work!(beside, true)).worked).toBeWithin(69_000, 72_000);
 });
