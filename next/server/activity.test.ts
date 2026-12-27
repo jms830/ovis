@@ -12,25 +12,44 @@ const folders: string[] = [];
 afterEach(() => { setSystemTime(); for (const dir of folders.splice(0)) rmSync(dir, { recursive: true }); });
 
 /** The runtime can stay on the same mark for hours. Only the agent's own record grows. */
-function follow(id: "omo" | "agy", kind: Runtime["kind"] = "herdr-core") {
+function follow(id: "omo" | "agy", kind: Runtime["kind"] = "herdr-core", holds = false) {
   const dir = mkdtempSync(join(tmpdir(), "activity-")), agent = agentOf(id)!;
   let record = join(dir, "turn.jsonl");
   folders.push(dir);
   const start = Date.parse("2026-12-27T16:17:48Z");
   let time = start, step = 0, terminal = "", present = true;
-  const runtime = { kind, running: async () => ({ folder: dir, processes: [], session: null }), screen: async () => terminal, seen: async () => kind === "herdr-core" } as unknown as Runtime;
+  const runtime = { kind, running: async () => ({ folder: dir, processes: [], session: null, ...holds && { held: () => ({ path: record, as: join(dir, "0000-00-00T00-00-00-000Z_one.jsonl") }) } }), screen: async () => terminal, seen: async () => kind === "herdr-core" } as unknown as Runtime;
   const chats = new Chats(runtime);
   let rests = new Rests(runtime, chats);
-  chats.find = async () => ({ terminal, folder: dir, processes: [], agent, program: undefined,
+  chats.find = async () => holds ? Promise.reject(new Error("Its process tells the record")) : ({ terminal, folder: dir, processes: [], agent, program: undefined,
     chat: present ? { record, conversation: "one", records: agent.records!, agrees: true, sure: true } : null });
   const add = (line: object): void => {
     const stamp = new Date(time).toISOString();
     appendFileSync(record, JSON.stringify({ timestamp: stamp, created_at: stamp, step_index: step++, ...line }) + "\n");
   };
-  const read = async (ms = 0, status: Pane["status"] = "working", mark = "one", since = start): Promise<Pane> => {
+  const looks: Promise<unknown>[] = [];
+  const look = chats.activity.bind(chats);
+  chats.activity = (...of) => {
+    const asked = look(...of).then((told) => {
+      const { words } = told;
+      if (words) told.words = () => { const page = words(); looks.push(page); return page; };
+      return told;
+    });
+    looks.push(asked);
+    return asked;
+  };
+  /** A pane is looked at again after two seconds, and the list does not wait for that: the next reading tells what was seen. */
+  const read = async (ms = 2_000, status: Pane["status"] = "working", mark = "one", since = start): Promise<Pane> => {
     time += ms;
     setSystemTime(time);
-    return (await rests.of([{ kind: "pane", id: "p", title: "Shop", folder: dir, agent: { id, name: agent.name }, status, ...kind === "herdr-core" && { since } }], new Map([["p", mark]])))[0]!;
+    const list = async (): Promise<Pane> => (await rests.of([{ kind: "pane", id: "p", title: "Shop", folder: dir, agent: { id, name: agent.name }, status, ...kind === "herdr-core" && { since } }], new Map([["p", mark]])))[0]!;
+    await list();
+    while (looks.length > 0) {
+      await Promise.allSettled(looks.splice(0));
+      // what follows in the look itself waits for nothing outside
+      await new Promise((done) => { setImmediate(done); });
+    }
+    return list();
   };
   const life = (state: string, source = "terminal-monitors", activeCount = 1): void => add({ type: "custom", customType: "session-lifecycle", data: { state, since: new Date(time).toISOString(), runActive: state === "running", waitingOn: { children: state === "waiting_children" ? 1 : 0, background: activeCount ? [{ source, activeCount }] : [] } } });
   const user = (): void => add(id === "omo" ? { type: "message", inputSource: "interactive", message: { role: "user", content: "Go" } } : { type: "USER_INPUT", status: "DONE", content: "Go" });
@@ -59,15 +78,14 @@ for (const kind of ["herdr-core", "herdr"] as const) {
       if (i === 17) user();
       life("running");
       expect((await read()).status).toBe("working");
-      pass((from - elapsed) * 1_000);
+      pass((from - elapsed) * 1_000 - 2_000);
       life("waiting_background");
-      await read(1_001);
-      const rest = await read(2_000);
+      const rest = await read();
       expect(rest).toMatchObject({ status: "done", backgroundCount: 1 });
       expect(rest.background).toBeUndefined();
       if (!rest.continued) finishes.push(i);
       await seen(rest.since!);
-      expect((await read((to - from) * 1_000 - 1_001)).status).toBe("idle");
+      expect((await read((to - from) * 1_000 - 2_000)).status).toBe("idle");
       elapsed = to;
     }
     expect(finishes).toEqual([0, 17]);
@@ -83,18 +101,15 @@ for (const kind of ["herdr-core", "herdr"] as const) {
     expect((await read()).status).toBe("working");
     pass(3_000);
     add({ type: "PLANNER_RESPONSE", status: "DONE", content: "Waiting." });
-    await read(1_001);
-    expect(await read(2_000)).toMatchObject({ status: "done", backgroundCount: 1, said: "Waiting." });
+    expect(await read()).toMatchObject({ status: "done", backgroundCount: 1, said: "Waiting." });
     add({ type: "SYSTEM_MESSAGE", source: "SYSTEM", status: "DONE", content: `[Message] sender=${task} content=Task id "${task}" finished` });
     expect((await read()).status).toBe("working");
     add({ type: "PLANNER_RESPONSE", status: "DONE", content: "" });
-    await read(1_001);
-    expect(await read(2_000)).toMatchObject({ status: "done", continued: true });
+    expect(await read()).toMatchObject({ status: "done", continued: true });
     user();
     expect((await read()).status).toBe("working");
     add({ type: "GENERIC", status: "CANCELED" });
-    await read(1_001);
-    const ended = await read(2_000);
+    const ended = await read();
     expect([ended.status, ended.continued, ended.backgroundCount]).toEqual(["done", undefined, undefined]);
   });
 }
@@ -108,7 +123,7 @@ for (const [name, state, source, jobs, count] of [
   user();
   life(state, source, jobs);
   if (name === "memory reflection") add({ type: "custom_message", customType: "omo-memory:notice", display: false, content: "reflecting" });
-  const rest = await read(2_000);
+  const rest = await read();
   expect([rest.status, rest.backgroundCount]).toEqual(["done", count]);
   expect((await read(0, "blocked")).status).toBe("blocked");
 });
@@ -139,15 +154,17 @@ it("recognizes an Antigravity refusal and a quota error, and consults the prompt
   const { user, add, read, screen } = follow("agy");
   user();
   add({ type: "GENERIC", status: "ERROR", error: "permission check failed: user denied permission to run command" });
-  expect((await read(2_000)).status).toBe("done");
+  expect((await read()).status).toBe("done");
   add({ type: "ERROR_MESSAGE", status: "ERROR", error: "Quota exceeded" });
-  expect(await read(2_000)).toMatchObject({ status: "done", failed: true, said: "Quota exceeded" });
+  expect(await read()).toMatchObject({ status: "done", failed: true, said: "Quota exceeded" });
   screen("────────────\n>\n────────────\nesc to cancel", false);
-  expect((await read()).status).toBe("working");
+  // a record that is lost for a moment under one report changes nothing: the prompt counts from the next one on
+  expect((await read()).status).toBe("done");
+  expect((await read(undefined, "working", "two")).status).toBe("working");
   screen("────────────\n>\n────────────\n? for shortcuts    Gemini · high · 2 task(s) · /tasks", false);
-  await read();
-  await read(1_001);
-  expect(await read(2_000)).toMatchObject({ status: "done", backgroundCount: 2 });
+  // a prompt has no time of its own, so its first rest may be a pause
+  expect((await read(undefined, "working", "two")).status).toBe("working");
+  expect(await read(undefined, "working", "two")).toMatchObject({ status: "done", backgroundCount: 2 });
 });
 
 it("replays the recorded Antigravity command through a restart during the automatic turn", async () => {
@@ -163,16 +180,16 @@ it("replays the recorded Antigravity command through a restart during the automa
   expect((await read()).status).toBe("working");
   pass(10_000);
   step(35);
-  expect(await read(1_200)).toMatchObject({ status: "done", backgroundCount: 1 });
+  expect(await read()).toMatchObject({ status: "done", backgroundCount: 1 });
   step(36);
   restart();
   expect((await read()).status).toBe("working");
   step(37);
-  expect(await read(1_200)).toMatchObject({ status: "done", continued: true });
+  expect(await read()).toMatchObject({ status: "done", continued: true });
   step(38);
   expect((await read()).status).toBe("working");
   step(39);
-  expect((await read(1_200)).continued).toBeUndefined();
+  expect((await read()).continued).toBeUndefined();
 });
 
 it("keeps Antigravity helpers beside the finish and drops them as they report", async () => {
@@ -190,8 +207,7 @@ it("keeps Antigravity helpers beside the finish and drops them as they report", 
 it("falls back to the OmO prompt without mistaking reflection or scrollback for work", async () => {
   const { screen, read } = follow("omo");
   screen("── • Working (1s • esc to interrupt) ────\n────────────\n❯\n────────────\n(😺 OmO Native by Q Kim) mem:shop ⠦ reflecting done", false);
-  await read(1_001);
-  expect((await read(2_000)).status).toBe("done");
+  expect((await read()).status).toBe("done");
   screen(readFileSync(join(import.meta.dir, "../agents/omo/recordings/5.1.188-working-56.ansi"), "utf8"), false);
   expect((await read()).status).toBe("working");
 });
@@ -202,7 +218,7 @@ it("keeps an active OmO run working while waiting for a human, then recognizes a
   add({ type: "custom", customType: "session-lifecycle", data: { state: "waiting_human", runActive: true } });
   expect((await read(53_000)).status).toBe("working");
   add({ type: "custom", customType: "session-lifecycle", data: { state: "paused", runActive: false } });
-  expect((await read(2_000)).status).toBe("done");
+  expect((await read()).status).toBe("done");
 });
 
 it("lets the OmO lifecycle end a retry and still reports a terminal failure", async () => {
@@ -213,23 +229,36 @@ it("lets the OmO lifecycle end a retry and still reports a terminal failure", as
   reply("error");
   expect((await read(147_000)).status).toBe("working");
   reply("stop");
-  expect((await read(2_000)).status).toBe("working");
+  expect((await read()).status).toBe("working");
   life("waiting_background");
-  const done = await read(2_000);
+  const done = await read();
   expect([done.status, done.failed, done.continued]).toEqual(["done", undefined, undefined]);
   user();
   life("running");
   reply("error");
   life("waiting_human");
-  await read(2_000);
-  expect(await read(2_000)).toMatchObject({ status: "done", failed: true, said: "Limit" });
+  await read();
+  expect(await read()).toMatchObject({ status: "done", failed: true, said: "Limit" });
+});
+
+it("takes the turn from the record that OmO's process holds, whatever its file is called, and asks no terminal for it", async () => {
+  const { user, life, read } = follow("omo", "herdr-core", true);
+  user();
+  life("running");
+  expect((await read()).status).toBe("working");
+  life("waiting_background");
+  expect(await read()).toMatchObject({ status: "done", backgroundCount: 1 });
+  life("running");
+  expect((await read()).status).toBe("working");
+  life("paused", "", 0);
+  expect(await read()).toMatchObject({ status: "done", continued: true });
 });
 
 it("keeps a proven finish and its read mark through a moment without proof", async () => {
   const { screen, life, user, read, seen } = follow("omo");
   user();
   life("waiting_background");
-  const end = await read(2_000);
+  const end = await read();
   expect(end.status).toBe("done");
   screen("Menu", false);
   expect(await read(3_000)).toEqual(end);
