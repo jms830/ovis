@@ -101,19 +101,8 @@ export const devicesAt = (): string => SERVED ? `${HOME}/settings/devices` : set
 /** Today's Ovis for one thing that only it asks, by a card of its own, and not from then on: another window opens as before. */
 export const visitAt = (): string => FIRST_HERE ? way.settings?.(backHere()) ?? `/?${new URLSearchParams({ [TODAY]: backHere() })}` : today();
 const backHere = (): string => (screenAt(location.href).slice(HOME.length) || "/") + location.search;
-const ASKED = "ovis:next-unlock", WHILE_MS = 30_000;
-/** To today's Ovis for something that only it does, which then leads back here. */
-export const visit = (back = backHere()): void => location.replace(`/?${new URLSearchParams({ [TODAY]: back })}`);
-/** Where it lets this device in. Not again at once: where something before the PC refuses these screens alone, it would lead back without end. */
-export function unlock(back?: string): void {
-  try {
-    if (Date.now() - Number(sessionStorage.getItem(ASKED)) < WHILE_MS) return;
-    sessionStorage.setItem(ASKED, String(Date.now()));
-  } catch { /* then it is asked for each time */ }
-  visit(back);
-}
-/** Whoever sits here ended what let this device in: on to where it is let in again, at once and each time. */
-export const letOut = (): void => location.replace(visitAt());
+/** Whoever sits here ended what let this device in: nothing of before stays, and the page begins at the door of its PC (door.tsx). */
+export const letOut = (): void => { if (SERVED) location.reload(); else location.replace(visitAt()); };
 export const { drawsIn } = way;
 /** Somebody wants today's screens on this device from now on, and this one of them first. */
 export const leaveFor = (href: string): void => { remember(SCREENS, "today"); location.assign(href); };

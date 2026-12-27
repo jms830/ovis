@@ -6,9 +6,10 @@ import { alertsNow, alertTrouble, stayOn, TURNED } from "./alerts.ts";
 import { Beside } from "./beside.tsx";
 import { askAhead } from "./chat/ahead.ts";
 import { Drafts } from "./drafts.ts";
-import { cameAlone, drawn, go, isLeaving, isOver, led, onNavigate, removed } from "./go.ts";
+import { cameAlone, drawn, go, isLeaving, led, onNavigate, removed } from "./go.ts";
 import { Broke, Held, useBroken } from "./held.tsx";
 import { arrive, tellHere } from "./here.ts";
+import { takeKey } from "./key.ts";
 import { keptUnder, STORE_MS } from "./kept.ts";
 import { keysNow, onKey, useKey } from "./keys.ts";
 import { type Later, later } from "./later.ts";
@@ -31,7 +32,7 @@ import { LAST, recall, remember } from "./remember.ts";
 import { Restarted } from "./restarted.tsx";
 import { followPc, followTheme, settings, subscribeSettings } from "./settings.ts";
 import { soon } from "./soon.ts";
-import { FIRST_HERE, HOME, pcIn, screenAt, SERVED, shows, unlock } from "./way.ts";
+import { HOME, pcIn, screenAt, SERVED, shows } from "./way.ts";
 import { language, learn, t } from "./words.ts";
 import { worker } from "./worker.ts";
 import { say } from "./writing.ts";
@@ -315,6 +316,15 @@ function followKeyboard(): void {
   fit();
 }
 
+const useDoor = later(() => import("./door.tsx"));
+/** Before all else stands the door of the PC that has served the page, while it does not let this device in: until it does, also where the line breaks meanwhile. */
+function Inside({ all, children }: { all: Pcs; children: ReactNode }) {
+  const { connection } = ownOf(useSyncExternalStore(all.subscribe, all.views)), [out, setOut] = useState(false);
+  const shut = connection === "signed_out" || (out && connection !== "live"), part = useDoor(shut);
+  if (shut !== out) setOut(shut);
+  return !shut ? children : part ? <part.Door wake={() => all.wake(true)} /> : <p className="p-8 text-dim">{t.connection.connecting}</p>;
+}
+
 /** What is only done where these screens and today's meet. It is here before it is needed: a PC that went back to an Ovis of before has it no more. */
 const withOld = () => import("./with-old.ts");
 /** Other parts read them while they are loaded, so none is fetched before. */
@@ -325,6 +335,7 @@ const fetchChat = (): void => { learned.then(useChat.get).catch(() => {}); };
 const root = createRoot(document.getElementById("root")!);
 async function start(): Promise<void> {
   document.documentElement.lang = language;
+  const key = SERVED ? takeKey() : null;
   const themed = followTheme();
   followKeyboard();
   // an iPad, which may have an app in a window
@@ -361,10 +372,10 @@ async function start(): Promise<void> {
     learned,
     Promise.race([themed, wait(500)]),
   ]);
+  // the first thing that the PC is asked for is known to whom it lets in
+  if (key) await useDoor.get().then(({ enter }) => enter(key)).catch((error: unknown) => { console.warn(error); });
   const all = new Pcs(before, settings.usage), begun = screenAt(location.href);
-  // Opening settings moves the pane into history. An access gate loads a different page and needs both pieces.
   const query = new URLSearchParams(location.search);
-  let bookmark = query.has("settings") ? begun.slice(HOME.length) + location.search : undefined;
   drafts.follow(all.views());
 
   let live = "", knownPcs: string | null = null, leaving = false, onIcon: number | undefined, taken: object | undefined;
@@ -384,10 +395,6 @@ async function start(): Promise<void> {
     const now = pcs.filter(({ connection }) => connection === "live").map(({ address }) => `${address}|`).join();
     if (now !== live) { live = now; outbox.wake(); void first.then(fetchChat); }
     const waiting = inNeed(pcs);
-    // today's Ovis asks who this is, and leads back here. Whoever hands in the way sees to it themselves
-    // Only the initial access gate needs the bookmark. Later sign-ins return to the current screen.
-    if (bookmark && (own.connection === "live" || !isOver() || drawn() !== begun)) bookmark = undefined;
-    if (FIRST_HERE && SERVED && own.connection === "signed_out") unlock(bookmark);
     if (SERVED && own.connection === "update" && !leaving) {
       leaving = true;
       // nothing more can be begun here, and what was typed into a terminal goes into its line
@@ -433,7 +440,8 @@ async function start(): Promise<void> {
   const ask = (): void => { if (SERVED && !document.hidden) alertTrouble().catch(warn); };
   void stayOn().catch(warn).then(ask);
   document.addEventListener("visibilitychange", ask);
-  root.render(<StrictMode><Held as="page"><App all={all} useNews={useNews} outbox={outbox} drafts={drafts} read={read} workspaceLink={ws !== null} /></Held></StrictMode>);
+  const app = <App all={all} useNews={useNews} outbox={outbox} drafts={drafts} read={read} workspaceLink={ws !== null} />;
+  root.render(<StrictMode><Held as="page">{SERVED ? <Inside all={all}>{app}</Inside> : app}</Held></StrictMode>);
 }
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const at = screenAt(location.href).slice(HOME.length), opened = match("/pane/:pane", at);
