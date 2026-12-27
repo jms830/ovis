@@ -180,7 +180,7 @@ export const SETTINGS_DEVICES_WAYS: Ways = {
 
   "a code that a browser cannot keep is said to have been in vain": { ...PHONE, async walk({ page, pc, open }) {
     pc.dev.signedOut = true;
-    await page.route("**/api/devices/pair", (route) => route.fulfill({ status: 204 }));
+    await page.route("**/api/devices/pair", (route) => route.fulfill({ json: {} }));
     await open("/next/pane/count?pair=123456");
     await see(page.getByText("Could not confirm this browser is paired."));
   } },
