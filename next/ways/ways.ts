@@ -8077,7 +8077,7 @@ export const WAYS: Ways = {
     equal(await mark.count(), 0);
   } },
 
-  "what has finished counts as read once its chat could be read and the end of the answer was in sight, over the chat and the terminal": { size: { width: 1280, height: 800 }, async walk({ page, pc, open }) {
+  "what has finished counts as read once its chat could be read and the end of the answer was in sight, over the chat and the terminal": { size: { width: 1280, height: 800 }, device: { platform: "Linux x86_64", touch: 0 }, async walk({ page, pc, open }) {
     const status = (): string => (pc.entities.get("pane:export") as { status: string }).status, log = page.getByRole("log"), fetch = pc.fetch.bind(pc), row = rowOf(page.locator(".agents"), "내보내기 버튼");
     /** Somebody is there and does something, and it stays as it is. */
     const unread = async (why: string): Promise<void> => {
@@ -8099,6 +8099,8 @@ export const WAYS: Ways = {
     pc.chats.set("export", talk(...Array.from({ length: 60 }, (_, i) => ({ type: "text" as const, text: `Line ${i}. ${"More words of it. ".repeat(20)}` }))));
     let answers = Promise.withResolvers<"fails" | "comes">();
     pc.fetch = async (request, path, query, behind) => path.endsWith("/panes/export/chat") && await answers.promise === "fails" ? new Response(null, { status: 502 }) : fetch(request, path, query, behind);
+    // on a PC an agent opens in its terminal, where nobody has said otherwise
+    await page.addInitScript(`localStorage.setItem("ovis:settings", '{"defaultView":"chat"}')`);
     await open("/pane/pay/chat");
     await row.click();
     await until(() => page.url().includes("/pane/export"));
