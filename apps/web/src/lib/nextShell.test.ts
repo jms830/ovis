@@ -17,6 +17,9 @@ it("leads from today's address of a pane to the same one on the new screens, whi
 it("leads a link for new work to the form there, with all that it says", () => {
   expect(leads(`${at}?new=workspace&cwd=%2Fsrv&name=Fix&agent=codex&first=Go`)).toBe(`/s/${PC}/next/#/pc/${PC}/new?cwd=%2Fsrv&name=Fix&agent=codex&first=Go`);
   expect(leads(`${at}#machine=shell-pc-${OTHER}&ws=w2-shop&pane=w2%3Ap1&view=chat&new=tab&agent=shell`)).toBe(`/s/${PC}/next/#/pc/${OTHER}/new/w2-shop?agent=shell`);
+  // whoever has begun to write one here goes on here, on that machine of that PC
+  stand("sessionStorage", { [`ovis:new-session-draft:${PC}\nlocal\ntab:w2`]: "{}", [`ovis:new-session-draft:${OTHER}\nbox\nworkspace`]: "{}" });
+  expect(["?new=tab&ws=w2-shop&name=Logs", "?new=workspace&machine=local", "?new=workspace&machine=box"].map((link) => leads(at + link))).toEqual([null, null, `/s/${PC}/next/#/pc/${PC}/pc/box/new`]);
 });
 
 it("leaves today's page what only that can do, and the PCs without the new screens", () => {
