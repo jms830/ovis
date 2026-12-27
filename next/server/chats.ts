@@ -245,7 +245,7 @@ export class Chats {
     // A disputed text match is missing proof, not proof of another record.
     // Only a positive selection or a still-sure cached selection blocks an
     // explicitly named action.
-    return (shown !== undefined && shown !== conversation)
+    return (disputed && conversation !== undefined && shown === undefined) || (shown !== undefined && shown !== conversation)
       || (current?.sure === true && this.selection(pane) !== conversation);
   }
 
