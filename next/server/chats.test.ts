@@ -75,7 +75,7 @@ it("uses the lowest interactive Codex rollout when an older one remains open", a
   Object.assign(codex, { records });
   try {
     const runtime: Runtime = {
-      kind: "herdr", read: async () => { throw new Error("Only looks"); }, type: async () => {}, open: async () => { throw new Error("Only looks"); }, change: async () => { throw new Error("Only looks"); }, watched: async () => {}, seen: async () => {},
+      kind: "herdr", read: async () => { throw new Error("Only looks"); }, type: async () => {}, open: async () => { throw new Error("Only looks"); }, change: async () => { throw new Error("Only looks"); }, watched: async () => true, seen: async () => true,
       state: async () => ({ agent: "codex", status: "idle", mark: "1", since: 1 }),
       history: async () => "old\nnew\n› Ask Codex to do anything",
       running: async () => ({ folder: "/shop", processes: [], session: null, held: () => ({ among: [a, b] }) }),
