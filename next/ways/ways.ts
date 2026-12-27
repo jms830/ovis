@@ -6204,6 +6204,7 @@ export const WAYS: Ways = {
     await card.getByRole("textbox", { name: "Ask a follow-up…" }).fill("And then?");
     await page.keyboard.press("Enter");
     await ends("Second 39.");
+    deepEqual(pc.asides.map(({ question, before }) => [question, before.map(({ question }) => question)]), [["How is it?", []], ["And then?", ["How is it?"]]]);
     await card.getByRole("textbox", { name: "Ask a follow-up…" }).tap();
     ok((await card.boundingBox())!.height <= page.viewportSize()!.height / 2 + 1);
     await card.evaluate((box) => { box.scrollTop = 0; });
@@ -6224,7 +6225,9 @@ export const WAYS: Ways = {
       return { value: (line as HTMLLIElement).value, left: line.getBoundingClientRect().left - ink.measureText(`${(line as HTMLLIElement).value || 1}. `).width - Math.max(chat.left, list.closest(".me")?.getBoundingClientRect().left ?? 0) };
     }));
     ok(room.length >= 7 && room.every(({ left }) => left >= 0), JSON.stringify(room));
-    deepEqual(room.slice(0, 2).map(({ value }) => value), [3, 7]);
+    deepEqual(room.slice(0, 5).map(({ value }) => value), [3, 7, 98, 99, 100]);
+    // a phone draws the chosen 24 px larger still
+    ok(await page.getByText("as it was").evaluate((words) => parseFloat(getComputedStyle(words).fontSize)) >= 24);
   } },
 
   "a formula in a block of its own language is drawn as one, in the colour of the words around it": { async walk({ page, pc, open }) {
@@ -6248,7 +6251,8 @@ export const WAYS: Ways = {
     const drawn = page.locator(".says img");
     await until(async () => await drawn.count() === 3);
     deepEqual(away, []);
-    const sources = (): Promise<string[]> => drawn.evaluateAll((all) => all.map((one) => (one as HTMLImageElement).src)), before = await sources();
+    // but for its number, another one each time, and the colour of the whole, which it is given once it is drawn
+    const sources = (): Promise<string[]> => drawn.evaluateAll((all) => all.map((one) => decodeURIComponent((one as HTMLImageElement).src).replace(/diagram-\d+/g, "").replace(/ color="[^"]*"/, ""))), before = await sources();
     await page.evaluate(() => { const { dataset } = document.documentElement; dataset["theme"] = dataset["theme"] === "light" ? "dark" : "light"; });
     await until(async () => { const now = await sources(); return now.length === before.length && now.every((one, i) => one !== before[i]); });
     deepEqual(away, []);
