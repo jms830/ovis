@@ -471,7 +471,11 @@ export function openTerminal(host: HTMLElement, options: TerminalOptions) {
 
   return {
     /** Shows `screen` in place of what is there, without an empty frame between. */
-    show: (screen: Screen): Promise<void> => screen.kept ? inTurn(() => resize(screen), true) : inTurn(() => new Promise((done) => {
+    show: (screen: Screen): Promise<void> => screen.kept ? inTurn(async () => {
+      await resize(screen);
+      const read = screen.reads?.();
+      if (read) term.readOn(read);
+    }, true) : inTurn(() => new Promise((done) => {
       const { columns, rows, bytes, history } = screen;
       let read: Place | null = null, typed = 0;
       term.write("", () => {
