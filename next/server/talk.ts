@@ -401,7 +401,11 @@ export class Talk {
       const ready = (now: Look | null): boolean => now !== null && now.agent === agent && !now.question && !now.early && stands(now);
       if (!(await this.#see(pane, ready, 1)).seen) return { result: "unclear", place, ...held !== undefined && { noEnter: true } };
       // What was already on screen can be pushed out by an identical paste. A quick reply can also leave the mark unchanged.
-      const prior = this.#said.get(pane)?.items.map(({ text }) => text) ?? [];
+      // The last item is the message currently being sent. Only messages that
+      // were sent earlier in this turn may already be in the record before
+      // Enter. Including the current item makes confirmation wait for one
+      // extra record entry and reports a proven send as unclear.
+      const prior = this.#said.get(pane)?.items.slice(0, -1).map(({ text }) => text) ?? [];
       const confirm = into && !command && old.some((count) => count > 1) ? await this.chats.confirmation(pane, into, words, prior).catch(() => undefined) : undefined;
       // with words in the line nobody goes to another conversation, so one that came up while they went in shows by now. A dialog may too
       if (into && !ready(await this.questions.look(pane))) return { result: "unclear", ...held !== undefined && { noEnter: true } };

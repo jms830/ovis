@@ -251,15 +251,20 @@ export class Chats {
       return now?.sure === true && now.proven !== undefined && now.pid === pid && now.agent === agent && now.record === record && this.selection(pane) === conversation;
     };
     if (!still()) return;
-    const last = (await records.read(record))?.entries.at(-1);
+    const known = (await records.read(record))?.entries ?? [], last = known.at(-1);
     if (!last || !still()) return;
+    // Any earlier repeated messages must already be in the proven record. A
+    // message that arrived late after Enter belongs to the uncertainty of the
+    // earlier send and cannot prove this one.
+    const earlier = prior.length ? known.flatMap((entry) => entry.type === "user" ? [entry.text] : []).slice(-prior.length) : [];
+    if (earlier.length !== prior.length || earlier.some((text, i) => text !== prior[i])) return;
     return async () => {
       if (!still() || await this.hasLeft(pane, conversation) || !still()) return false;
       const entries = (await records.read(record))?.entries ?? [];
       const at = entries.findIndex((entry) => entry.id === last.id && entry.type === last.type);
       if (at < 0 || !still() || await this.hasLeft(pane, conversation) || !still()) return false;
       const users = entries.slice(at + 1).filter((entry) => entry.type === "user");
-      return users.length === prior.length + 1 && users.slice(0, prior.length).every((entry, i) => entry.text === prior[i]) && users.at(-1)!.text === words.trim();
+      return users.length === 1 && users[0]!.text === words.trim();
     };
   }
 
