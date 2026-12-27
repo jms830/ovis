@@ -1858,9 +1858,11 @@ export const WAYS: Ways = {
     await until(async () => { pc.change("pay", { title: "It is back" }); return await page.getByText("It is back").count() > 0; });
     equal(await box(page).inputValue(), "before and meanwhile");
     deepEqual(pc.typed, []);
+    // other words than those, or nobody could tell who sent them
+    await box(page).fill("before, meanwhile and after");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    await until(() => pc.typed.length === 1);
-    deepEqual(pc.typed, ["pay gets before and meanwhile"]);
+    await until(() => pc.typed.length > 0);
+    deepEqual(pc.typed, ["pay gets before, meanwhile and after"]);
   } },
 
   "what is written and chosen goes to the PC it is for, also where another one has a pane of the same id": { async walk({ page, pc, pcs, open }) {

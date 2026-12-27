@@ -2811,7 +2811,8 @@ export const TERMINAL_WAYS: Ways = {
     await page.evaluate(() => { Object.assign(window, { went: [], open: (url: string) => { (window as unknown as { went: string[] }).went.push(url); return window; } }); });
     const went = (): Promise<string[]> => page.evaluate(() => (window as unknown as { went: string[] }).went), sizes = [...terminal.sizes];
     await page.mouse.click(...await wordAt(page, "here"));
-    for (const key of ["a", "ArrowLeft", "b", "ArrowUp", "Escape", "c"]) await page.keyboard.press(key);
+    // none waits for the one before it
+    await Promise.all(["a", "ArrowLeft", "b", "ArrowUp", "Escape", "c"].map((key) => page.keyboard.press(key)));
     await until(() => typed().endsWith("c"));
     equal(typed(), "a\x1b[Db\x1b[A\x1bc");
     // an editor asks for its arrows in another way, and for the mouse
@@ -2898,7 +2899,7 @@ export const TERMINAL_WAYS: Ways = {
     await page.keyboard.type("a");
     await until(() => terminal.typed === "a");
     const { opened } = terminal;
-    terminal.end("taken");
+    terminal.lose();
     await see(taken);
     await page.keyboard.type("b");
     equal(terminal.opened, opened);
