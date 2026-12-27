@@ -25,6 +25,15 @@ it("opens nothing without the word of the Ovis there, and says what is the matte
   for (const [code, exec] of cases) expect(await why(exec)).toBe(code);
 });
 
+it("asks for a path from the pane's folder on, and makes none up where that is not known", async () => {
+  const asked = async (path: string, folder: string | null): Promise<string | null> => {
+    let query = "";
+    await new FilesThere(async (argv) => { ({ query } = JSON.parse(argv.at(-1)!) as { query: string }); return told(200, { "content-type": "text/plain" }); }).read(new URLSearchParams({ path }), folder, { range: null, known: null, until: undefined });
+    return new URLSearchParams(query).get("path");
+  };
+  expect(await Promise.all([asked("a b.txt", "/srv/x"), asked("/etc/a", "/srv"), asked("~/a", "/srv"), asked("a.txt", ""), asked("a.txt", null)])).toEqual(["/srv/x/a b.txt", "/etc/a", "~/a", "a.txt", "a.txt"]);
+});
+
 it("lets nothing that is said there be a page of this origin, or be edited", async () => {
   const answer = await read(async () => told(200, { "content-type": "text/html", "set-cookie": "a=b", allow: "GET, PUT", etag: '"1"' }, "<script>"));
   expect(Object.fromEntries(answer.headers)).toMatchObject({ "content-type": "application/octet-stream", allow: "GET", etag: '"1"', "content-security-policy": expect.stringContaining("sandbox") });

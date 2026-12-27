@@ -25,9 +25,9 @@ type Part = { status: number; headers: Headers; more: boolean; bytes: Buffer<Arr
 export class FilesThere {
   constructor(private readonly exec: NonNullable<Runtime["exec"]>) {}
 
-  /** `folder`: the pane's. The Ovis there may know no such pane. */
+  /** `folder`: the pane's. The Ovis there may know no such pane; without a folder it refuses a path that begins nowhere. */
   async read(asked: URLSearchParams, folder: string | null, { range, known, until }: { range: string | null; known: string | null; until: Until | undefined }): Promise<Response> {
-    const path = asked.get("path") ?? "", query = new URLSearchParams({ path: folder === null || /^(?:\/|~(?:\/|$)|$)/.test(path) ? path : `${folder}/${path}` });
+    const path = asked.get("path") ?? "", query = new URLSearchParams({ path: !folder?.startsWith("/") || /^(?:\/|~(?:\/|$)|$)/.test(path) ? path : `${folder}/${path}` });
     for (const name of ["page", "download", "letters"]) if (asked.has(name)) query.set(name, asked.get(name)!);
     const wanted = { query: query.toString(), ...range !== null && { range }, ...known !== null && { known } };
     const first = await this.#ask({ ...wanted, skip: 0 }), { status, headers: said, bytes } = first;
