@@ -3,8 +3,6 @@ const names = (all: string): ReadonlySet<string> => new Set(all.split(" "));
 export const KEPT = names("b strong i em u s del ins mark small sub sup kbd samp var code q cite abbr dfn p blockquote ul li dl dt dd figure figcaption summary thead tbody tfoot tr caption");
 /** Of these there is something to make, or only what is in them is shown. */
 const KNOWN = names([...KEPT, "ol pre br hr a img video audio input h1 h2 h3 h4 h5 h6 details table td th div center section article header footer main nav aside span font big tt strike nobr picture source address time label form button"].join(" "));
-/** Whether this piece of HTML is one that is not shown as it was written. */
-export const isTag = (piece: string): boolean => { const [, name] = /^<(?:!--|\/?([a-z][a-z\d]*)(?![\w-]))/i.exec(piece) ?? ["", ""]; return name === undefined || KNOWN.has(name.toLowerCase()); };
 /** Nobody has to close these. */
 const OPEN = names("br hr img input source p li dt dd tr td th thead tbody tfoot");
 /** A browser opens these again in each paragraph until they are closed. */

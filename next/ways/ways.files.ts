@@ -12,13 +12,16 @@ const watched = "{ let there = 0; window.turns = []; new MutationObserver(() => 
 const top = (page: Page, name: string): Promise<number> => page.locator("article").getByRole("heading", { name, exact: true }).evaluate((heading) => { const one = heading as unknown as Element; return one.getBoundingClientRect().top - one.closest("article")!.parentElement!.getBoundingClientRect().top; });
 
 const contents = async ({ page, pc, open }: Way): Promise<void> => {
-  pc.files.set(`${SHOP}/plan.md`, `<p align="center">A plan</p>\n\n# <img src="logo.svg" alt=""> The \`plan\` & more <name>\n\n> ## Not one of them\n\n${parts(100)}<details><summary>Folded</summary>\n\n### Part 7\n\nThe end.\n\n</details>\n\nBehind it.\n`);
+  pc.files.set(`${SHOP}/plan.md`, `<p align="center">A plan</p>\n\n# <img src="logo.svg" alt=""> The \`plan\` & more <name>\n\n## Use <time> or <b>not</b>\n\n> ## Not one of them\n\n${parts(100)}<details><summary>Folded</summary>\n\n### Part 7\n\nThe end.\n\n</details>\n\nBehind it.\n`);
   pc.files.set(`${SHOP}/note.md`, "# Alone\n\nWords.");
   await open("/next/pane/pay/file/plan.md");
   const button = page.getByRole("button", { name: "Contents" }), row = page.getByRole("menu").or(page.getByRole("dialog"));
   await button.click();
   await see(row.getByText("The plan & more <name>", { exact: true }));
   equal(await row.getByText("Not one of them").count(), 0);
+  // as the page has it: a tag that nothing closes stands there as it was written
+  await see(page.locator("article").getByRole("heading", { name: "Use <time> or not" }));
+  await see(row.getByText("Use <time> or not", { exact: true }));
   await row.getByText("Part 90", { exact: true }).click();
   await until(async () => { const at = await top(page, "Part 90"); return at >= 0 && at < 60; });
   await gone(row);

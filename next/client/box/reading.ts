@@ -2,7 +2,7 @@ import type { Token, Tokens, TokensList } from "marked";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { partsOf, reader } from "../chat/lexer.ts";
 import { BLOCKS, plain } from "../chat/markdown.tsx";
-import { isTag } from "./tags.ts";
+import { tagsOf } from "./tags.ts";
 
 /** A shorter text is read at once. A longer one has so long; whoever asks for it all the same waits longer. */
 const LONG = 10_000, MOST_MS = 2_000, PATIENT_MS = 20_000, /** Until what reads it has come. */ COMES_MS = 15_000;
@@ -42,7 +42,11 @@ export function useReading(text: string | null, patient: boolean, givenUp: () =>
 
 /** A heading of a text: how deep it stands among the others, and its number, by which it is found on the page. */
 export interface Heading { at: number; depth: number; text: string }
-const said = (tokens: readonly Token[]): string => (tokens as readonly Tokens.Generic[]).map(({ type, tokens, text = "" }) => type === "html" && isTag(String(text)) ? "" : tokens ? said(tokens) : plain(String(text))).join("");
+/** Its words as the page shows them: a tag is none of them, but for one that stands there as it was written (tags.ts). */
+function said(tokens: readonly Token[]): string {
+  const tags = tagsOf(tokens.map(({ type, raw }) => type === "html" ? raw : null));
+  return (tokens as readonly Tokens.Generic[]).map(({ type, raw, tokens, text = "" }, i) => type === "html" ? plain(tags[i]?.join("").replace(/<[^<>]*>/g, "") ?? raw) : tokens ? said(tokens) : plain(String(text))).join("");
+}
 /** Those that stand by themselves, not in a quote or a list. */
 export function headingsOf(tokens: TokensList): Heading[] {
   const all = (tokens as Tokens.Generic[]).flatMap((token) => { const text = token.type === "heading" ? said(token.tokens ?? []).replace(/\s+/g, " ").trim() : ""; return text ? [{ token, text, depth: Number(token["depth"]) }] : []; });
