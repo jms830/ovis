@@ -21,7 +21,7 @@ const PAUSE_MS = 2_000, AGAIN_MS = 10_000, PATIENCE_MS = 20_000;
 
 /** What goes on there, read again when the record has grown or the agent does something else, as long as `asks`; null where nobody knows, as from an Ovis of before. With `steps` also what its helpers do now, of which nothing says that it is another. Nor does anything say that a task was handed to another pane, or how it stands with that: who wants to know has it asked now and then. The second one has it read now. */
 function useWork(at: string, { chat, status, background }: Pane, asks: boolean, steps: boolean): [Work | null, () => void] {
-  const [work, setWork] = useState<Work | null>(null), look = useRef(() => {});
+  const [work, setWork] = useState<Work | null>(null), look = useRef(() => {}), { handed } = settings;
   useEffect(() => () => setWork(null), [at]);
   useEffect(() => {
     if (!asks) return;
@@ -32,25 +32,25 @@ function useWork(at: string, { chat, status, background }: Pane, asks: boolean, 
       busy = true;
       wanted = false;
       // a PC that cannot be reached answers too, by whoever stands before it
-      const told = await fetch(`${at}/work?${[...steps ? ["steps"] : [], ...settings.artifacts ? ["pages"] : [], ...settings.handed ? ["handed"] : []].join("&")}`, { signal: within(PATIENCE_MS, over.signal) }).then(async (answer) => answer.ok ? Work.safeParse(await answer.json()).data ?? null : answer.status === 404 ? null : undefined).catch(() => undefined);
+      const told = await fetch(`${at}/work?${[...steps ? ["steps"] : [], ...settings.artifacts ? ["pages"] : [], ...handed ? ["handed"] : []].join("&")}`, { signal: within(PATIENCE_MS, over.signal) }).then(async (answer) => answer.ok ? Work.safeParse(await answer.json()).data ?? null : answer.status === 404 ? null : undefined).catch(() => undefined);
       if (over.signal.aborted) return;
       if (told !== undefined) setWork(told);
       // one that does not know what is asked will not learn it on the way
       if (told === null) return;
       if (!told || (steps && told.tasks.some((task) => task.talks && goesOn(task)))) wanted = true;
       const some = told?.handed?.some(isOpen);
-      timer = setTimeout(() => { busy = false; if (wanted) void read(); else if (settings.handed) timer = setTimeout(() => void read(), steps && some ? 0 : AGAIN_MS); }, told ? PAUSE_MS : AGAIN_MS);
+      timer = setTimeout(() => { busy = false; if (wanted) void read(); else if (handed) timer = setTimeout(() => void read(), steps && some ? 0 : AGAIN_MS); }, told ? PAUSE_MS : AGAIN_MS);
     };
     look.current = () => { if (busy) wanted = true; else void read(); };
     return () => { over.abort(); clearTimeout(timer); look.current = () => {}; };
-  }, [at, asks, steps]);
-  useEffect(() => { look.current(); }, [at, chat, status, background, asks, steps]);
+  }, [at, asks, steps, handed]);
+  useEffect(() => { look.current(); }, [at, chat, status, background, asks, steps, handed]);
   return [work, () => look.current()];
 }
 /** Whoever gave it away still waits for it. */
 const isOpen = ({ ended }: Handed): boolean => ended === null;
 
-const totalOf = ({ worked, whole, bytes: size }: NonNullable<Work["spent"]>): string => `${more.worked(spent(worked), whole)} · ${more.transcript(bytes(size))}`;
+const totalOf = ({ worked, whole, bytes: size }: NonNullable<Work["spent"]>): string => [more.worked(spent(worked), whole), ...size === undefined ? [] : [more.transcript(bytes(size))]].join(" · ");
 
 type State = Task["state"] | Step["state"];
 /** Where the conversation of a helper is shown. */
@@ -71,7 +71,7 @@ export function Going({ address, pane, seen, live }: { address: string; pane: Pa
     {some && <Beside {...{ tasks, plan, goal, handed, at, again }} spent={long} paneAt={(id) => `${HOME}${address}/pane/${encodeURIComponent(id)}`} pane={pane} seen={seen} tight={listed} talkOf={(task) => `${HOME}${address}/pane/${its}/helper/${encodeURIComponent(task)}`} onOpen={setOpen} />}
     {listed && <Chip label={more.pages} says={more.pagesOf(pages.length)} look={`text-dim hover:bg-hover ${some ? "@max-[17.5rem]:hidden" : ""}`} seen={seen} inside={(ref) => <Pages ref={ref} pages={pages} />}>
       <AppWindow size={14} className="flex-none" /><span><span className="@min-[28rem]:hidden">{pages.length}</span><span className="hidden @min-[28rem]:inline">{more.pagesOf(pages.length)}</span></span></Chip>}
-    {total && <span className="hidden flex-none text-xs text-dim tabular-nums @min-[44rem]:inline" title={total}>{spent(long.worked)} · {bytes(long.bytes)}</span>}
+    {total && <span className="hidden flex-none text-xs text-dim tabular-nums @min-[44rem]:inline" title={total}>{spent(long.worked)}{long.bytes !== undefined && ` · ${bytes(long.bytes)}`}</span>}
     {total && !some && <Chip label={total} says={total} look={`text-dim hover:bg-hover @min-[44rem]:hidden ${listed ? "@max-[24rem]:hidden" : ""}`} seen={seen} inside={(ref) => <div ref={ref} tabIndex={-1} className={LIST}><p className="px-2 py-2 text-sm tabular-nums">{total}</p></div>}><Clock size={14} className="flex-none" />{spent(long.worked)}</Chip>}
   </>;
 }

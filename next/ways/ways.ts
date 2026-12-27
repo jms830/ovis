@@ -1007,7 +1007,7 @@ export const WAYS: Ways = {
     const asks = (id: string, labels: string[]): Question => inWords({ id, write: true, options: labels.map((label, i) => ({ id: String(i + 1), label, detail: null })) });
     pc.put(asks("q1", ["Postgres (Recommended)", "SQLite"]));
     await open();
-    for (const [id, words, answer, labels] of [["q1", "sqlite", "2", []], ["q2", " postgres ", "1", ["**Postgres** (Recommended)", "SQLite"]], ["q3", "Plain", "Plain", ["**Plain**", "plain"]]] as const) {
+    for (const [id, words, answer, labels] of [["q1", "sqlite", "2", []], ["q2", " postgres ", "1", ["**Postgres** (Recommended)", "SQLite"]], ["q3", "Plain", "Plain", ["**[Plain](https://example.com)**", "plain"]]] as const) {
       if (id !== "q1") pc.put(asks(id, [...labels]));
       await see(card(page));
       await ready(option(page, 1));
@@ -3927,6 +3927,10 @@ export const WAYS: Ways = {
     await open();
     await tap(page.locator(".composer").getByRole("button", { name: "Worked 1m 18s · Transcript 320 KB" }));
     await see(page.getByRole("dialog").getByText("Worked 1m 18s · Transcript 320 KB"));
+    // the size is not known of a conversation that has no file of its own
+    pc.work.set("pay", { plan: [], tasks: [], spent: { worked: 78_000, whole: true } });
+    await open();
+    await see(page.locator(".composer").getByRole("button", { name: "Worked 1m 18s", exact: true }));
   } },
 
   "a task that was handed to another agent is listed for who turned that on, leads there, and is taken back with one press": { async walk({ page, pc, open }) {
@@ -3938,10 +3942,12 @@ export const WAYS: Ways = {
     await see(box(page));
     await until(() => pc.worked > 0);
     equal(await page.locator(".composer").getByRole("button", { name: /delegated/ }).count(), 0);
-    await open("/next/settings/chat");
-    await tap(page.getByRole("switch", { name: "Show delegated tasks" }));
-    await until(async () => await page.evaluate(`localStorage["ovis:show-delegated-tasks"]`) === "true");
-    await open();
+    // turned on in another tab it comes to the chat that is open here
+    const other = await page.context().newPage();
+    await other.goto(new URL("/next/settings/chat", page.url()).href);
+    await tap(other.getByRole("switch", { name: "Show delegated tasks" }));
+    await until(async () => await other.evaluate(`localStorage["ovis:show-delegated-tasks"]`) === "true");
+    await other.close();
     await tap(page.locator(".composer").getByRole("button", { name: "1 delegated, 1 ended" }));
     const all = page.getByRole("dialog", { name: "Delegated tasks" });
     await see(all.getByText("Delegated to Codex · working"));

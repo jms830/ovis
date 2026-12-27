@@ -291,8 +291,8 @@ export const Work = z.object({
   tasks: z.array(Task), plan: z.array(Step), pages: z.optional(z.array(Page)),
   /** What it was told to go on for by itself until it is reached. */
   goal: z.optional(Goal),
-  /** For how many milliseconds it has been at its turns, `whole` where all of them are known, and how many bytes its record has. */
-  spent: z.optional(z.object({ worked: z.number(), whole: z.boolean(), bytes: z.number() })),
+  /** For how many milliseconds it has been at its turns, `whole` where all of them are known, and how many bytes its record has, where that is a file of its own. */
+  spent: z.optional(z.object({ worked: z.number(), whole: z.boolean(), bytes: z.optional(z.number()) })),
   /** What agents of this PC handed to each other here, with `?handed`. */
   handed: z.optional(z.array(Handed)),
 });

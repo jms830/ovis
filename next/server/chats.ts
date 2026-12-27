@@ -229,7 +229,7 @@ export class Chats {
     if (!chat || !told) return { tasks: [], plan: [] };
     const tasks = (await this.#tasksOf(pane, processes, chat)).filter(({ state, ended }) => state === "runs" || (ended ?? now) > now - RECENT_MS);
     const pages = wanted ? await chat.records.pages?.(chat.record) ?? [] : [], bytes = await chat.records.size?.(chat.record);
-    return { ...pages.length > 0 && { pages }, ...told.goal && { goal: told.goal }, ...bytes !== undefined && { spent: { worked: told.worked, whole: told.whole, bytes } }, plan: told.plan, tasks: await Promise.all(tasks.map(async (task): Promise<Task> => {
+    return { ...pages.length > 0 && { pages }, ...told.goal && { goal: told.goal }, ...(bytes !== undefined || told.worked > 0) && { spent: { worked: told.worked, whole: told.whole, ...bytes !== undefined && { bytes } } }, plan: told.plan, tasks: await Promise.all(tasks.map(async (task): Promise<Task> => {
       const { records } = chat, record = await records.helper?.(chat.record, task.id);
       if (!record) return task;
       const { step, ...runs } = steps ? await this.#does(records, record).catch(() => ({ step: undefined })) : { step: undefined };
