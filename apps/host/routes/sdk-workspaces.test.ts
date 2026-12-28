@@ -66,12 +66,16 @@ it("refuses a split after another app takes the layout, before starting a shell"
 
 it("adds app and SDK tabs by label after another app takes the layout, writing no layout document", () =>
   workspace(async ({ sdk, app, core }) => {
-    core.docs.set("herdr-app", { value: { spaces: [{ id: "w", name: "Home", tabs: [{ id: "original", layout: "t1" }] }] }, version: 1 });
-    const user = await app.workspaces.createTab({ workspace_id: "w", label: "logs" });
-    const agent = await sdk.workspaces.createTab("w", { label: "build" });
+    core.docs.set("herdr-app", { value: { spaces: [{ id: "app-space", name: "Home", tabs: [
+      { id: "app-tab", name: "", root: { type: "block", id: "b", content: { terminal: "t1" } } },
+    ] }] }, version: 1 });
+    const user = await app.workspaces.createTab({ workspace_id: "app-space", label: "logs" });
+    const agent = await sdk.workspaces.createTab("app-space", { label: "build" });
     const shown = await sessionSnapshot();
-    expect(shown.panes.filter(pane => pane.workspace_id === "w").map(pane => pane.pane_id).sort()).toEqual(["t1", user.pane_id, agent.pane_id].sort());
-    expect(shown.tabs[0]?.tab_id).toBe("original");
+    expect(shown.panes.filter(pane => pane.workspace_id === "app-space").map(pane => pane.pane_id).sort()).toEqual(["t1", user.pane_id, agent.pane_id].sort());
+    // t1's own labels say w/original: only the app's document puts it here
+    expect(shown.panes.find(pane => pane.pane_id === "t1")?.tab_id).toBe("app-tab");
+    expect(shown.tabs[0]?.tab_id).toBe("app-tab");
     expect(core.docs.get("ovis-layout")).toBeUndefined();
     expect(core.herdrAppWrites).toEqual([]);
   }));
