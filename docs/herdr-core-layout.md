@@ -6,9 +6,7 @@ keeps them itself, in the two places below. Any hc client may read them; a clien
 them keeps to the rules here, so Ovis and it do not undo each other's changes.
 
 Ovis never writes the Herdr app's `herdr-app` document. Where it exists, the app arranges the
-core and Ovis only reads it. Ovis can still add a tab there: it starts a terminal with the
-`herdr.space` and `herdr.tab` labels below and writes no document. Renames, splits and moves stay
-with the app.
+core and Ovis only reads it.
 
 ## Terminal labels
 
